@@ -181,7 +181,7 @@ async function boot() {
   if (me.status !== 'approved') { await sb.auth.signOut(); return showLogin('Your account is waiting for approval by MiLog.'); }
   if (me.company_id) { const {data} = await sb.from('companies').select('*').eq('id', me.company_id).single(); company = data; }
   const nav = me.role === 'super_admin'
-    ? [['live','Live map'],['trips','All trips'],['companies','Companies'],['accounts','Users']]
+    ? [['live','Live map'],['trips','All trips'],['companies','Companies'],['accounts','Users'],['usage','App usage']]
     : [['live','Live map'],['trips','Trips'],['vehicles','Vehicles'],['drivers','Drivers'],['settings','Rates & boundary']];
   if (!nav.find(n => n[0] === page)) page = nav[0][0];
   root.innerHTML = `<div class="app"><aside class="side"><div class="logo">${LOGO}MiLog</div>
@@ -192,7 +192,7 @@ async function boot() {
   root.querySelectorAll('.nav a').forEach(a => a.onclick = e => { e.preventDefault(); page = a.dataset.p; boot(); });
   document.getElementById('out').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); showLogin(); };
   const main = document.getElementById('main');
-  ({live: pageLive, trips: pageTrips, companies: pageCompanies, accounts: pageAccounts, vehicles: pageVehicles, drivers: pageDrivers, settings: pageSettings}[page])(main);
+  ({live: pageLive, trips: pageTrips, companies: pageCompanies, accounts: pageAccounts, usage: pageUsage, vehicles: pageVehicles, drivers: pageDrivers, settings: pageSettings}[page])(main);
 }
 
 // ---------------------------------------------------------------- live map
@@ -474,6 +474,49 @@ async function pageAccounts(main) {
   ['fl', 'fr', 'fc'].forEach(id => document.getElementById(id).onchange = draw);
   document.getElementById('add').onclick = addUser;
   load();
+}
+
+// ---------------------------------------------------------------- super admin: free-version usage (anonymous)
+async function pageUsage(main) {
+  main.innerHTML = '<h1>App usage</h1><div class="card">Loading...</div>';
+  const {data: u, error} = await sb.rpc('usage_summary');
+  if (error) { main.innerHTML = `<h1>App usage</h1><div class="card err">${esc(error.message)}</div>`; return; }
+  const day = k => new Date(k + 'T12:00:00');
+  const fmtDay = k => day(k).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
+  const fmtMonth = k => day(k).toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const now = new Date(), today = iso(now), yest = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const thisWeek = iso(mon), thisMonth = iso(new Date(now.getFullYear(), now.getMonth(), 1));
+  const find = (list, key, k) => (list.find(x => x[key] === k) || {}).active || 0;
+  const days30 = [];
+  for (let i = 29; i >= 0; i--) { const k = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)); days30.push([k, find(u.days, 'day', k)]); }
+  const max = Math.max(1, ...days30.map(d => d[1]));
+  main.innerHTML = `<h1>App usage</h1>
+    <p class="mut" style="margin-top:-8px">Phones using the free version (no account). Counted anonymously: no names, phone numbers, IDs or locations.</p>
+    <div class="grid">
+      <div class="stat"><span>Active today</span><b>${find(u.days, 'day', today)}</b></div>
+      <div class="stat"><span>Active yesterday</span><b>${find(u.days, 'day', yest)}</b></div>
+      <div class="stat"><span>Active this week</span><b>${find(u.weeks, 'week', thisWeek)}</b></div>
+      <div class="stat"><span>Active this month</span><b>${find(u.months, 'month', thisMonth)}</b></div>
+      <div class="stat"><span>Free installs (all time)</span><b>${u.total_installs}</b></div>
+      <div class="stat"><span>Company drivers (paying)</span><b>${u.drivers}</b></div>
+    </div>
+    <div class="card"><h2>Active free phones, last 30 days</h2>
+      <div style="display:flex;align-items:flex-end;gap:3px;height:160px;margin-top:8px">
+        ${days30.map(([k, v]) => `<div title="${fmtDay(k)}: ${v}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
+          <div style="height:${Math.round(v / max * 100)}%;min-height:${v ? 3 : 1}px;background:${v ? 'var(--brand)' : 'var(--line)'};border-radius:4px 4px 0 0"></div></div>`).join('')}
+      </div>
+      <div class="row mut" style="font-size:12px;margin-top:6px"><span>${fmtDay(days30[0][0])}</span><span class="sp"></span><span>Today</span></div>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      <div class="card" style="margin:0"><h2>By month</h2>${u.months.length ? `<table><tr><th>Month</th><th>Active phones</th><th>New installs</th></tr>
+        ${u.months.map(m => `<tr><td>${fmtMonth(m.month)}</td><td><b>${m.active}</b></td><td>${m.new_installs}</td></tr>`).join('')}</table>` : '<p class="mut">No data yet.</p>'}</div>
+      <div class="card" style="margin:0"><h2>By week</h2>${u.weeks.length ? `<table><tr><th>Week starting</th><th>Active phones</th><th>New installs</th></tr>
+        ${u.weeks.map(w => `<tr><td>${fmtDay(w.week)}</td><td><b>${w.active}</b></td><td>${w.new_installs}</td></tr>`).join('')}</table>` : '<p class="mut">No data yet.</p>'}</div>
+    </div>
+    <p class="mut" style="font-size:12px;margin-top:14px">Phones without internet report when they next go online, so recent days can still go up.
+      A phone counts once per day, once per week and once per month, however often it is used. Users can switch counting off in the app's Settings.</p>`;
 }
 
 // ---------------------------------------------------------------- company: vehicles
