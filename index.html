@@ -5,33 +5,49 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MiLog Dashboard</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="icon" type="image/png" href="logo.png">
 <style>
-:root{--bg:#F4F7F7;--card:#fff;--ink:#0F172A;--mut:#64748B;--line:#E2E8F0;--brand:#0F766E;--brand2:#14B8A6;--low:#F59E0B;--high:#7C3AED;--ok:#16A34A;--bad:#DC2626;--warn:#D97706}
+/* MiLog app theme: logo orange #DA7757 and cream #F1EEE7; dark surface #0B1220 (same as the app) */
+:root{--bg:#F1EEE7;--card:#FFFFFF;--card2:#F7F4EE;--ink:#201A17;--mut:#6B625C;--line:#E4DED4;--brand:#DA7757;--brandSoft:#F6DDD3;--onBrand:#FFFFFF;
+  --side:#FFFFFF;--sideInk:#4A423D;--sideOn:#F6DDD3;--sideOnInk:#8A3B22;
+  --low:#F59E0B;--high:#8B5CF6;--ok:#22C55E;--bad:#EF4444;--warn:#D97706;--hover:#F7F4EE;--shade:rgba(32,26,23,.45);
+  --pOkBg:#DCFCE7;--pOk:#166534;--pWaitBg:#FEF3C7;--pWait:#92400E;--pBadBg:#FEE2E2;--pBad:#991B1B;--pHighBg:#EDE9FE;--pHigh:#5B21B6;--pMutBg:#EEEAE3;--pMut:#5B534D}
+[data-theme=dark]{--bg:#0B1220;--card:#131B2C;--card2:#0F1726;--ink:#E7E5E4;--mut:#9CA3AF;--line:#243049;--brand:#DA7757;--brandSoft:#3A2620;--onBrand:#FFFFFF;
+  --side:#0F1726;--sideInk:#CBD5E1;--sideOn:#3A2620;--sideOnInk:#F4B49C;
+  --hover:#1A2337;--shade:rgba(0,0,0,.6);
+  --pOkBg:#14361F;--pOk:#86EFAC;--pWaitBg:#3D2E0B;--pWait:#FCD34D;--pBadBg:#3F1515;--pBad:#FCA5A5;--pHighBg:#2B2150;--pHigh:#C4B5FD;--pMutBg:#1E293B;--pMut:#CBD5E1}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
-button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px}
-button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}button.danger{color:var(--bad)}button.small{padding:4px 10px;font-size:13px}
-input,select{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%}
+a{color:var(--brand)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:8px 14px}
+button.primary{background:var(--brand);color:var(--onBrand);border-color:var(--brand);font-weight:600}button.danger{color:var(--bad)}button.small{padding:4px 10px;font-size:13px}
+button:disabled{opacity:.55;cursor:default}
+input,select{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--ink);width:100%}
+input:focus,select:focus{outline:2px solid var(--brand);outline-offset:-1px}
 label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
-.app{display:flex;min-height:100vh}.side{width:230px;background:#0B1220;color:#CBD5E1;padding:18px 12px;flex-shrink:0}
-.logo{display:flex;gap:10px;align-items:center;color:#fff;font-weight:700;font-size:18px;margin:0 6px 22px}
-.logo i{width:36px;height:36px;border-radius:11px;background:var(--brand2);display:inline-flex;align-items:center;justify-content:center;font-style:normal}
-.nav a{display:block;padding:10px 12px;border-radius:10px;color:#CBD5E1;text-decoration:none;margin-bottom:2px}.nav a.on,.nav a:hover{background:#1E293B;color:#fff}
-.who{font-size:12px;margin:26px 8px 0;color:#94A3B8;line-height:1.5}
+code{background:var(--brandSoft);color:var(--ink);padding:1px 6px;border-radius:6px}
+.app{display:flex;min-height:100vh}.side{width:230px;background:var(--side);color:var(--sideInk);padding:18px 12px;flex-shrink:0;border-right:1px solid var(--line)}
+.logo{display:flex;gap:10px;align-items:center;color:var(--ink);font-weight:800;font-size:18px;margin:0 6px 22px}
+.logo img{width:38px;height:38px;border-radius:11px}
+.nav a{display:block;padding:10px 12px;border-radius:12px;color:var(--sideInk);text-decoration:none;margin-bottom:2px}.nav a:hover{background:var(--hover)}.nav a.on{background:var(--sideOn);color:var(--sideOnInk);font-weight:600}
+.who{font-size:12px;margin:26px 8px 0;color:var(--mut);line-height:1.5}
+.theme{display:flex;gap:4px;margin:14px 6px 0;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:3px}
+.theme button{flex:1;border:0;background:transparent;padding:6px 8px;font-size:12px;border-radius:9px;color:var(--mut)}.theme button.on{background:var(--brand);color:var(--onBrand)}
 main{flex:1;padding:24px 28px;min-width:0}h1{font-size:22px;margin:0 0 18px}h2{font-size:16px;margin:0 0 12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:var(--mut);font-size:12px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--mut);font-weight:600}tr.click:hover{background:#F8FAFC;cursor:pointer}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:var(--mut);font-size:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--mut);font-weight:600}tr.click:hover{background:var(--hover);cursor:pointer}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
-.p-ok{background:#DCFCE7;color:#166534}.p-wait{background:#FEF3C7;color:#92400E}.p-bad{background:#FEE2E2;color:#991B1B}.p-low{background:#FEF3C7;color:#92400E}.p-high{background:#EDE9FE;color:#5B21B6}.p-mut{background:#F1F5F9;color:#475569}
+.p-ok{background:var(--pOkBg);color:var(--pOk)}.p-wait{background:var(--pWaitBg);color:var(--pWait)}.p-bad{background:var(--pBadBg);color:var(--pBad)}.p-low{background:var(--pWaitBg);color:var(--pWait)}.p-high{background:var(--pHighBg);color:var(--pHigh)}.p-mut{background:var(--pMutBg);color:var(--pMut)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}.mut{color:var(--mut)}
-#map,.map{height:520px;border-radius:14px;border:1px solid var(--line)}
+#map,.map{height:520px;border-radius:16px;border:1px solid var(--line)}
 .login{max-width:400px;margin:8vh auto}.err{color:var(--bad);margin-top:10px;min-height:18px}
-.modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:2000}.modal .card{width:min(520px,94vw);max-height:90vh;overflow:auto}
-.bar{height:8px;border-radius:8px;overflow:hidden;display:flex;background:#F1F5F9;min-width:90px}
+.modal{position:fixed;inset:0;background:var(--shade);display:flex;align-items:center;justify-content:center;z-index:2000}.modal .card{width:min(520px,94vw);max-height:90vh;overflow:auto}
+.bar{height:8px;border-radius:8px;overflow:hidden;display:flex;background:var(--pMutBg);min-width:90px}
 .car{width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px}
-.lbl{background:#fff;border:1px solid var(--line);border-radius:8px;padding:2px 6px;font-weight:600;font-size:11px;white-space:nowrap}
-@media(max-width:800px){.app{flex-direction:column}.side{width:auto}.nav{display:flex;flex-wrap:wrap;gap:4px}main{padding:16px}}
+.lbl{background:#fff;color:#201A17;border:1px solid #E4DED4;border-radius:8px;padding:2px 6px;font-weight:600;font-size:11px;white-space:nowrap}
+.leaflet-popup-content{color:#201A17}
+@media(max-width:800px){.app{flex-direction:column}.side{width:auto;border-right:0;border-bottom:1px solid var(--line)}.nav{display:flex;flex-wrap:wrap;gap:4px}main{padding:16px}}
 </style>
 </head>
 <body>
@@ -47,6 +63,16 @@ const SUPABASE_ANON_KEY = 'sb_publishable_XlJnRsNKp9LXmRCO1Lcx2A_Cyq__2VG'; // p
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const root = document.getElementById('root');
+// Light or dark mode, like the app: follows the computer until chosen.
+function savedTheme() { try { return localStorage.getItem('milog_theme'); } catch (_) { return null; } }
+function applyTheme() {
+  const t = savedTheme() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = t; return t;
+}
+function setTheme(t) { try { localStorage.setItem('milog_theme', t); } catch (_) {} applyTheme(); document.querySelectorAll('.theme button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+const LOGO = '<img src="logo.png" alt="MiLog">';
 const DEFAULT_BOUNDARY = [[-30.68575,28.10852],[-30.66743,28.08254],[-30.66922,28.00127],[-30.65622,27.93137],[-30.62314,27.87918],[-30.62019,27.78236],[-30.59182,27.76314],[-30.56226,27.77962],[-30.5528,27.73842],[-30.52678,27.74529],[-30.48655,27.72743],[-30.45163,27.73773],[-30.44986,27.77962],[-30.16769,27.77962],[-30.17541,27.75284],[-30.15878,27.71576],[-30.18787,27.72743],[-30.20508,27.70752],[-30.18193,27.65465],[-30.22466,27.63268],[-30.2478,27.64435],[-30.25432,27.67662],[-30.2733,27.68074],[-30.29405,27.66907],[-30.29643,27.64984],[-30.26559,27.62924],[-30.28338,27.59903],[-30.26263,27.56813],[-30.23771,27.58324],[-30.21279,27.57225],[-30.17125,27.60658],[-30.10593,27.6313],[-30.0994,27.61688],[-30.13503,27.58118],[-30.10831,27.53517],[-30.06434,27.58324],[-30.04651,27.5695],[-30.00846,27.57774],[-29.993,27.64091],[-29.94244,27.64709],[-29.9472,27.68143],[-29.93352,27.70134],[-29.91447,27.67662],[-29.89781,27.67387],[-29.88709,27.70546],[-29.86089,27.70409],[-29.85672,27.73499],[-29.83588,27.74117],[-29.82992,27.69585],[-29.79418,27.69997],[-29.78285,27.74185],[-29.76259,27.75696],[-29.77272,27.79335],[-29.75484,27.78099],[-29.73695,27.79472],[-29.70118,27.7906],[-29.69223,27.81052],[-29.70237,27.83867],[-29.68686,27.83592],[-29.67493,27.84966],[-29.663,27.83318],[-29.64509,27.83592],[-29.59495,27.90871],[-29.57585,27.87849],[-29.54837,27.88124],[-29.54419,27.87094],[-29.6057,27.85789],[-29.6254,27.81052],[-29.65643,27.79266],[-29.64509,27.76314],[-29.586,27.76108],[-29.61943,27.73911],[-29.61465,27.68555],[-29.63196,27.67937],[-29.64151,27.70271],[-29.66061,27.70683],[-29.69163,27.69035],[-29.70416,27.66495],[-29.6964,27.64366],[-29.64629,27.6313],[-29.63495,27.60315],[-29.663,27.6107],[-29.68209,27.58873],[-29.70714,27.5956],[-29.72324,27.56882],[-29.70237,27.53792],[-29.64032,27.53517],[-29.62659,27.5441],[-29.62062,27.59216],[-29.59674,27.60727],[-29.58958,27.63611],[-29.57107,27.65739],[-29.53105,27.67319],[-29.50834,27.71164],[-29.50954,27.73087],[-29.48623,27.74391],[-29.47786,27.76451],[-29.42644,27.76451],[-29.40431,27.78854],[-29.4085,27.81258],[-29.33071,27.86064],[-29.30915,27.89909],[-29.29478,27.87849],[-29.26963,27.88399],[-29.26124,27.93205],[-29.2181,27.94441],[-29.19773,27.97874],[-29.17315,27.98492],[-29.16835,28.01926],[-29.18514,28.05496],[-29.2247,28.07419],[-29.17195,28.10577],[-29.17615,28.15178],[-29.15396,28.14148],[-29.14796,28.10577],[-29.13417,28.09685],[-29.11078,28.10852],[-29.11018,28.15041],[-29.04657,28.14079],[-29.04356,28.18405],[-29.06517,28.2074],[-29.03396,28.21701],[-29.03396,28.24173],[-29.05197,28.25272],[-29.03036,28.26233],[-29.02255,28.29185],[-29.00214,28.29185],[-28.99373,28.31245],[-28.9673,28.31383],[-28.93966,28.26164],[-28.89999,28.27538],[-28.89218,28.29391],[-28.91983,28.35022],[-28.91562,28.38249],[-28.90059,28.37082],[-28.89278,28.33855],[-28.86392,28.34679],[-28.85009,28.33511],[-28.82182,28.26576],[-28.80016,28.26576],[-28.78391,28.30627],[-28.8164,28.35983],[-28.80317,28.39554],[-28.82001,28.42026],[-28.80437,28.43399],[-28.80557,28.45322],[-28.78451,28.45116],[-28.75682,28.46901],[-28.7496,28.50609],[-28.72732,28.47244],[-28.72612,28.4491],[-28.71227,28.44017],[-28.6936,28.45459],[-28.70022,28.48686],[-28.68215,28.47176],[-28.65685,28.49098],[-28.63034,28.48412],[-28.56221,28.65646],[-28.61105,28.71071],[-28.66628,28.71779],[-28.70384,28.81371],[-28.76008,28.81662],[-28.74599,28.8584],[-28.76469,28.88248],[-28.74911,28.90754],[-28.77609,28.95103],[-28.80136,28.95927],[-28.81484,28.94897],[-28.90151,28.9848],[-28.87655,29.00665],[-28.87414,29.0253],[-28.90417,29.04831],[-28.90901,29.07806],[-28.99207,29.16353],[-29.01867,29.22202],[-29.03912,29.2244],[-29.07136,29.25369],[-29.0723,29.31959],[-29.12697,29.36577],[-29.18292,29.35446],[-29.19533,29.36584],[-29.20474,29.41496],[-29.26552,29.4492],[-29.30665,29.45104],[-29.33542,29.46567],[-29.35465,29.45229],[-29.3738,29.45778],[-29.45621,29.40437],[-29.49737,29.31211],[-29.57346,29.33418],[-29.59077,29.32251],[-29.59513,29.30079],[-29.64629,29.29024],[-29.65643,29.22638],[-29.68877,29.17355],[-29.77272,29.14055],[-29.83029,29.14055],[-29.84578,29.12296],[-29.87876,29.16939],[-29.91447,29.17763],[-29.93054,29.16595],[-29.94637,29.1182],[-29.97338,29.10828],[-29.971,29.09042],[-29.99492,29.04308],[-30.01789,29.00569],[-30.03759,28.99841],[-30.0471,28.9476],[-30.09702,28.86383],[-30.1184,28.79517],[-30.11603,28.75259],[-30.15047,28.6647],[-30.13266,28.54385],[-30.16588,28.47384],[-30.15522,28.40515],[-30.17737,28.38914],[-30.18075,28.37013],[-30.24305,28.34747],[-30.26559,28.30712],[-30.26796,28.24722],[-30.28042,28.23143],[-30.29891,28.22391],[-30.3172,28.26329],[-30.33691,28.26395],[-30.34997,28.27915],[-30.38946,28.27538],[-30.42795,28.25821],[-30.44513,28.18923],[-30.4617,28.17375],[-30.49139,28.19023],[-30.52989,28.18611],[-30.54706,28.16897],[-30.58114,28.16689],[-30.60888,28.12212],[-30.6607,28.13372]];
 let me = null, company = null, page = 'live', cleanup = [];
 
@@ -56,7 +82,7 @@ const money = v => 'M ' + Number(v || 0).toLocaleString('en-ZA', {minimumFractio
 const km = (v, d = 1) => Number(v || 0).toLocaleString('en-ZA', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' km';
 const dt = s => s ? new Date(s).toLocaleString('en-ZA', {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '-';
 const ago = s => { if (!s) return 'never'; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
-const zoneColor = z => z === 'highlands' ? '#7C3AED' : z === 'lowlands' ? '#F59E0B' : '#64748B';
+const zoneColor = z => z === 'highlands' ? '#8B5CF6' : z === 'lowlands' ? '#F59E0B' : '#64748B';
 const pill = (t, cls) => `<span class="pill ${cls}">${esc(t)}</span>`;
 const statusPill = s => pill(s, {approved:'p-ok', active:'p-ok', completed:'p-mut', pending:'p-wait', paused:'p-wait', rejected:'p-bad', disabled:'p-bad', suspended:'p-bad'}[s] || 'p-mut');
 function bill(t) {
@@ -114,7 +140,7 @@ async function showVerify(code) {
 // ---------------------------------------------------------------- login / register
 function showLogin(msg) {
   root.innerHTML = `<div class="login"><div class="card">
-    <div class="logo" style="color:var(--ink)"><i style="color:#fff">&#10148;</i>MiLog dashboard</div>
+    <div class="logo">${LOGO}MiLog dashboard</div>
     <label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password">
     <div class="row" style="margin-top:14px"><button class="primary" id="go">Sign in</button><span class="sp"></span><a href="#verify" class="mut">Verify a report</a></div>
     <div class="err" id="er">${esc(msg || '')}</div></div>
@@ -158,9 +184,11 @@ async function boot() {
     ? [['live','Live map'],['trips','All trips'],['companies','Companies'],['accounts','Users']]
     : [['live','Live map'],['trips','Trips'],['vehicles','Vehicles'],['drivers','Drivers'],['settings','Rates & boundary']];
   if (!nav.find(n => n[0] === page)) page = nav[0][0];
-  root.innerHTML = `<div class="app"><aside class="side"><div class="logo"><i>&#10148;</i>MiLog</div>
+  root.innerHTML = `<div class="app"><aside class="side"><div class="logo">${LOGO}MiLog</div>
     <nav class="nav">${nav.map(n => `<a href="#" data-p="${n[0]}" class="${n[0] === page ? 'on' : ''}">${n[1]}</a>`).join('')}</nav>
-    <div class="who">${esc(me.full_name || me.email)}<br>${esc(me.role === 'super_admin' ? 'Super admin' : company?.name || '')}<br><a href="#" id="out" style="color:#5EEAD4">Sign out</a></div></aside><main id="main"></main></div>`;
+    <div class="who">${esc(me.full_name || me.email)}<br>${esc(me.role === 'super_admin' ? 'Super admin' : company?.name || '')}<br><a href="#" id="out">Sign out</a></div>
+    <div class="theme"><button data-t="light">Light mode</button><button data-t="dark">Dark mode</button></div></aside><main id="main"></main></div>`;
+  root.querySelectorAll('.theme button').forEach(b => { b.classList.toggle('on', b.dataset.t === document.documentElement.dataset.theme); b.onclick = () => setTheme(b.dataset.t); });
   root.querySelectorAll('.nav a').forEach(a => a.onclick = e => { e.preventDefault(); page = a.dataset.p; boot(); });
   document.getElementById('out').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); showLogin(); };
   const main = document.getElementById('main');
@@ -173,7 +201,7 @@ async function pageLive(main) {
     <div class="grid" id="stats"></div><div id="map"></div>
     <div class="card" style="margin-top:16px"><h2>Cars on the road</h2><div id="list" class="mut">Loading...</div></div>`;
   const map = L.map('map').setView([-29.5, 28.2], 8); baseLayers(map);
-  L.polygon((company?.boundary || DEFAULT_BOUNDARY), {color: '#7C3AED', weight: 1, fillOpacity: .06}).addTo(map);
+  L.polygon((company?.boundary || DEFAULT_BOUNDARY), {color: '#8B5CF6', weight: 1, fillOpacity: .06}).addTo(map);
   const markers = {}; let trail = null, trips = {}, fitted = false;
   const icon = t => L.divIcon({className: '', iconSize: [30, 30], iconAnchor: [15, 15],
     html: `<div class="car" style="background:${t.status === 'paused' ? '#64748B' : zoneColor(t.current_zone)}">&#9650;</div>`});
@@ -206,7 +234,7 @@ async function pageLive(main) {
   map.on('popupopen', e => {
     const a = e.popup.getElement().querySelector('[data-trail]'); if (!a) return;
     a.onclick = async ev => { ev.preventDefault(); const {data} = await sb.from('track_points').select('lat,lng,time').eq('trip_id', a.dataset.trail).order('time', {ascending: false}).limit(1000);
-      if (trail) map.removeLayer(trail); trail = L.polyline((data || []).reverse().map(p => [p.lat, p.lng]), {color: '#0F766E', weight: 4}).addTo(map); };
+      if (trail) map.removeLayer(trail); trail = L.polyline((data || []).reverse().map(p => [p.lat, p.lng]), {color: '#DA7757', weight: 4}).addTo(map); };
   });
   async function load() {
     const {data, error} = await sb.from('trips').select('*').in('status', ['active', 'paused']).order('start_time', {ascending: false}).limit(500);
@@ -273,7 +301,7 @@ async function tripDetail(t) {
   const map = L.map(m.querySelector('#tmap')).setView([-29.5, 28.2], 8); baseLayers(map);
   const pts = await fetchAll(() => sb.from('track_points').select('lat,lng,zone,time').eq('trip_id', t.id).order('time'));
   for (let i = 1; i < pts.length; i++) L.polyline([[pts[i - 1].lat, pts[i - 1].lng], [pts[i].lat, pts[i].lng]], {color: zoneColor(pts[i].zone), weight: 4}).addTo(map);
-  if (pts.length) { map.fitBounds(pts.map(p => [p.lat, p.lng]), {padding: [20, 20]}); L.circleMarker([pts[0].lat, pts[0].lng], {radius: 6, color: '#16A34A', fillOpacity: 1}).addTo(map); L.circleMarker([pts.at(-1).lat, pts.at(-1).lng], {radius: 6, color: '#DC2626', fillOpacity: 1}).addTo(map); }
+  if (pts.length) { map.fitBounds(pts.map(p => [p.lat, p.lng]), {padding: [20, 20]}); L.circleMarker([pts[0].lat, pts[0].lng], {radius: 6, color: '#22C55E', fillOpacity: 1}).addTo(map); L.circleMarker([pts.at(-1).lat, pts.at(-1).lng], {radius: 6, color: '#EF4444', fillOpacity: 1}).addTo(map); }
   const {data: ev} = await sb.from('trip_events').select('*').eq('trip_id', t.id).order('time');
   m.querySelector('#ev').innerHTML = (ev || []).length ? `<table>${ev.map(e => `<tr><td>${new Date(e.time).toLocaleTimeString('en-ZA', {hour: '2-digit', minute: '2-digit'})}</td><td>${esc(e.type)}</td><td>${e.zone ? pill(e.zone, e.zone === 'highlands' ? 'p-high' : 'p-low') : ''}</td><td>${km(e.dist_m / 1000, 2)}</td><td>${esc(e.note)}</td></tr>`).join('')}</table>` : 'No events.';
 }
@@ -507,12 +535,12 @@ async function pageSettings(main) {
   let poly = null, handles = [];
   function draw() {
     if (poly) map.removeLayer(poly); handles.forEach(h => map.removeLayer(h)); handles = [];
-    poly = L.polygon(pts, {color: '#7C3AED', weight: 2, fillOpacity: .15}).addTo(map);
+    poly = L.polygon(pts, {color: '#8B5CF6', weight: 2, fillOpacity: .15}).addTo(map);
     poly.on('click', e => { // insert point on nearest edge
       let best = 0, bd = Infinity; for (let i = 0; i < pts.length; i++) { const a = map.latLngToLayerPoint(pts[i]), b = map.latLngToLayerPoint(pts[(i + 1) % pts.length]), p = map.latLngToLayerPoint(e.latlng);
         const d = L.LineUtil.pointToSegmentDistance(p, a, b); if (d < bd) { bd = d; best = i; } }
       pts.splice(best + 1, 0, [e.latlng.lat, e.latlng.lng]); draw(); });
-    pts.forEach((p, i) => { const h = L.marker(p, {draggable: true, icon: L.divIcon({className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: '<div style="width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #7C3AED"></div>'})}).addTo(map);
+    pts.forEach((p, i) => { const h = L.marker(p, {draggable: true, icon: L.divIcon({className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: '<div style="width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #8B5CF6"></div>'})}).addTo(map);
       h.on('dragend', () => { const ll = h.getLatLng(); pts[i] = [ll.lat, ll.lng]; draw(); });
       h.on('click', () => { if (pts.length > 3) { pts.splice(i, 1); draw(); } }); handles.push(h); });
   }
