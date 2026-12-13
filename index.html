@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiLog Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#F4F7F7;--card:#fff;--ink:#0F172A;--mut:#64748B;--line:#E2E8F0;--brand:#0F766E;--brand2:#14B8A6;--low:#F59E0B;--high:#7C3AED;--ok:#16A34A;--bad:#DC2626;--warn:#D97706}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px}
+button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}button.danger{color:var(--bad)}button.small{padding:4px 10px;font-size:13px}
+input,select{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+.app{display:flex;min-height:100vh}.side{width:230px;background:#0B1220;color:#CBD5E1;padding:18px 12px;flex-shrink:0}
+.logo{display:flex;gap:10px;align-items:center;color:#fff;font-weight:700;font-size:18px;margin:0 6px 22px}
+.logo i{width:36px;height:36px;border-radius:11px;background:var(--brand2);display:inline-flex;align-items:center;justify-content:center;font-style:normal}
+.nav a{display:block;padding:10px 12px;border-radius:10px;color:#CBD5E1;text-decoration:none;margin-bottom:2px}.nav a.on,.nav a:hover{background:#1E293B;color:#fff}
+.who{font-size:12px;margin:26px 8px 0;color:#94A3B8;line-height:1.5}
+main{flex:1;padding:24px 28px;min-width:0}h1{font-size:22px;margin:0 0 18px}h2{font-size:16px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:var(--mut);font-size:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--mut);font-weight:600}tr.click:hover{background:#F8FAFC;cursor:pointer}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.p-ok{background:#DCFCE7;color:#166534}.p-wait{background:#FEF3C7;color:#92400E}.p-bad{background:#FEE2E2;color:#991B1B}.p-low{background:#FEF3C7;color:#92400E}.p-high{background:#EDE9FE;color:#5B21B6}.p-mut{background:#F1F5F9;color:#475569}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}.mut{color:var(--mut)}
+#map,.map{height:520px;border-radius:14px;border:1px solid var(--line)}
+.login{max-width:400px;margin:8vh auto}.err{color:var(--bad);margin-top:10px;min-height:18px}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:2000}.modal .card{width:min(520px,94vw);max-height:90vh;overflow:auto}
+.bar{height:8px;border-radius:8px;overflow:hidden;display:flex;background:#F1F5F9;min-width:90px}
+.car{width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px}
+.lbl{background:#fff;border:1px solid var(--line);border-radius:8px;padding:2px 6px;font-weight:600;font-size:11px;white-space:nowrap}
+@media(max-width:800px){.app{flex-direction:column}.side{width:auto}.nav{display:flex;flex-wrap:wrap;gap:4px}main{padding:16px}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ======================= CONFIG: Supabase project "milog"
+const SUPABASE_URL = 'https://wszditbdtlwkfwdoxmwy.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_XlJnRsNKp9LXmRCO1Lcx2A_Cyq__2VG'; // public by design
+// =========================================================================
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const root = document.getElementById('root');
+const DEFAULT_BOUNDARY = [[-30.68575,28.10852],[-30.66743,28.08254],[-30.66922,28.00127],[-30.65622,27.93137],[-30.62314,27.87918],[-30.62019,27.78236],[-30.59182,27.76314],[-30.56226,27.77962],[-30.5528,27.73842],[-30.52678,27.74529],[-30.48655,27.72743],[-30.45163,27.73773],[-30.44986,27.77962],[-30.16769,27.77962],[-30.17541,27.75284],[-30.15878,27.71576],[-30.18787,27.72743],[-30.20508,27.70752],[-30.18193,27.65465],[-30.22466,27.63268],[-30.2478,27.64435],[-30.25432,27.67662],[-30.2733,27.68074],[-30.29405,27.66907],[-30.29643,27.64984],[-30.26559,27.62924],[-30.28338,27.59903],[-30.26263,27.56813],[-30.23771,27.58324],[-30.21279,27.57225],[-30.17125,27.60658],[-30.10593,27.6313],[-30.0994,27.61688],[-30.13503,27.58118],[-30.10831,27.53517],[-30.06434,27.58324],[-30.04651,27.5695],[-30.00846,27.57774],[-29.993,27.64091],[-29.94244,27.64709],[-29.9472,27.68143],[-29.93352,27.70134],[-29.91447,27.67662],[-29.89781,27.67387],[-29.88709,27.70546],[-29.86089,27.70409],[-29.85672,27.73499],[-29.83588,27.74117],[-29.82992,27.69585],[-29.79418,27.69997],[-29.78285,27.74185],[-29.76259,27.75696],[-29.77272,27.79335],[-29.75484,27.78099],[-29.73695,27.79472],[-29.70118,27.7906],[-29.69223,27.81052],[-29.70237,27.83867],[-29.68686,27.83592],[-29.67493,27.84966],[-29.663,27.83318],[-29.64509,27.83592],[-29.59495,27.90871],[-29.57585,27.87849],[-29.54837,27.88124],[-29.54419,27.87094],[-29.6057,27.85789],[-29.6254,27.81052],[-29.65643,27.79266],[-29.64509,27.76314],[-29.586,27.76108],[-29.61943,27.73911],[-29.61465,27.68555],[-29.63196,27.67937],[-29.64151,27.70271],[-29.66061,27.70683],[-29.69163,27.69035],[-29.70416,27.66495],[-29.6964,27.64366],[-29.64629,27.6313],[-29.63495,27.60315],[-29.663,27.6107],[-29.68209,27.58873],[-29.70714,27.5956],[-29.72324,27.56882],[-29.70237,27.53792],[-29.64032,27.53517],[-29.62659,27.5441],[-29.62062,27.59216],[-29.59674,27.60727],[-29.58958,27.63611],[-29.57107,27.65739],[-29.53105,27.67319],[-29.50834,27.71164],[-29.50954,27.73087],[-29.48623,27.74391],[-29.47786,27.76451],[-29.42644,27.76451],[-29.40431,27.78854],[-29.4085,27.81258],[-29.33071,27.86064],[-29.30915,27.89909],[-29.29478,27.87849],[-29.26963,27.88399],[-29.26124,27.93205],[-29.2181,27.94441],[-29.19773,27.97874],[-29.17315,27.98492],[-29.16835,28.01926],[-29.18514,28.05496],[-29.2247,28.07419],[-29.17195,28.10577],[-29.17615,28.15178],[-29.15396,28.14148],[-29.14796,28.10577],[-29.13417,28.09685],[-29.11078,28.10852],[-29.11018,28.15041],[-29.04657,28.14079],[-29.04356,28.18405],[-29.06517,28.2074],[-29.03396,28.21701],[-29.03396,28.24173],[-29.05197,28.25272],[-29.03036,28.26233],[-29.02255,28.29185],[-29.00214,28.29185],[-28.99373,28.31245],[-28.9673,28.31383],[-28.93966,28.26164],[-28.89999,28.27538],[-28.89218,28.29391],[-28.91983,28.35022],[-28.91562,28.38249],[-28.90059,28.37082],[-28.89278,28.33855],[-28.86392,28.34679],[-28.85009,28.33511],[-28.82182,28.26576],[-28.80016,28.26576],[-28.78391,28.30627],[-28.8164,28.35983],[-28.80317,28.39554],[-28.82001,28.42026],[-28.80437,28.43399],[-28.80557,28.45322],[-28.78451,28.45116],[-28.75682,28.46901],[-28.7496,28.50609],[-28.72732,28.47244],[-28.72612,28.4491],[-28.71227,28.44017],[-28.6936,28.45459],[-28.70022,28.48686],[-28.68215,28.47176],[-28.65685,28.49098],[-28.63034,28.48412],[-28.56221,28.65646],[-28.61105,28.71071],[-28.66628,28.71779],[-28.70384,28.81371],[-28.76008,28.81662],[-28.74599,28.8584],[-28.76469,28.88248],[-28.74911,28.90754],[-28.77609,28.95103],[-28.80136,28.95927],[-28.81484,28.94897],[-28.90151,28.9848],[-28.87655,29.00665],[-28.87414,29.0253],[-28.90417,29.04831],[-28.90901,29.07806],[-28.99207,29.16353],[-29.01867,29.22202],[-29.03912,29.2244],[-29.07136,29.25369],[-29.0723,29.31959],[-29.12697,29.36577],[-29.18292,29.35446],[-29.19533,29.36584],[-29.20474,29.41496],[-29.26552,29.4492],[-29.30665,29.45104],[-29.33542,29.46567],[-29.35465,29.45229],[-29.3738,29.45778],[-29.45621,29.40437],[-29.49737,29.31211],[-29.57346,29.33418],[-29.59077,29.32251],[-29.59513,29.30079],[-29.64629,29.29024],[-29.65643,29.22638],[-29.68877,29.17355],[-29.77272,29.14055],[-29.83029,29.14055],[-29.84578,29.12296],[-29.87876,29.16939],[-29.91447,29.17763],[-29.93054,29.16595],[-29.94637,29.1182],[-29.97338,29.10828],[-29.971,29.09042],[-29.99492,29.04308],[-30.01789,29.00569],[-30.03759,28.99841],[-30.0471,28.9476],[-30.09702,28.86383],[-30.1184,28.79517],[-30.11603,28.75259],[-30.15047,28.6647],[-30.13266,28.54385],[-30.16588,28.47384],[-30.15522,28.40515],[-30.17737,28.38914],[-30.18075,28.37013],[-30.24305,28.34747],[-30.26559,28.30712],[-30.26796,28.24722],[-30.28042,28.23143],[-30.29891,28.22391],[-30.3172,28.26329],[-30.33691,28.26395],[-30.34997,28.27915],[-30.38946,28.27538],[-30.42795,28.25821],[-30.44513,28.18923],[-30.4617,28.17375],[-30.49139,28.19023],[-30.52989,28.18611],[-30.54706,28.16897],[-30.58114,28.16689],[-30.60888,28.12212],[-30.6607,28.13372]];
+let me = null, company = null, page = 'live', cleanup = [];
+
+// ---------------------------------------------------------------- helpers
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = v => 'M ' + Number(v || 0).toLocaleString('en-ZA', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const km = (v, d = 1) => Number(v || 0).toLocaleString('en-ZA', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' km';
+const dt = s => s ? new Date(s).toLocaleString('en-ZA', {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '-';
+const ago = s => { if (!s) return 'never'; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+const zoneColor = z => z === 'highlands' ? '#7C3AED' : z === 'lowlands' ? '#F59E0B' : '#64748B';
+const pill = (t, cls) => `<span class="pill ${cls}">${esc(t)}</span>`;
+const statusPill = s => pill(s, {approved:'p-ok', active:'p-ok', completed:'p-mut', pending:'p-wait', paused:'p-wait', rejected:'p-bad', disabled:'p-bad', suspended:'p-bad'}[s] || 'p-mut');
+function bill(t) {
+  const gLow = t.low_m / 1000, gHigh = t.high_m / 1000, gps = gLow + gHigh;
+  let low = gLow, high = gHigh, basis = 'GPS';
+  if (t.bill_by_odo && t.end_odo != null && Number(t.end_odo) > Number(t.start_odo)) {
+    const o = t.end_odo - t.start_odo, share = gps > 0 ? gHigh / gps : 0;
+    high = o * share; low = o - high; basis = 'Odometer';
+  }
+  const hours = ((t.end_time ? new Date(t.end_time) : new Date()) - new Date(t.start_time)) / 3.6e6;
+  const days = Math.max(1, Math.ceil(hours / 24));
+  const standing = t.standing_mode === 'per_day' ? t.standing * days : Number(t.standing);
+  const total = standing + low * t.rate_low + high * t.rate_high;
+  return {low, high, standing, total, days, basis, lowCost: low * t.rate_low, highCost: high * t.rate_high};
+}
+function splitBar(low, high) {
+  const t = low + high; const a = t ? low / t * 100 : 0;
+  return `<div class="bar"><div style="width:${a}%;background:var(--low)"></div><div style="width:${t ? 100 - a : 0}%;background:var(--high)"></div></div>`;
+}
+async function fetchAll(q) { // Supabase returns max 1000 rows per request
+  let out = [], from = 0;
+  while (true) { const {data, error} = await q().range(from, from + 999); if (error) throw error; out = out.concat(data); if (data.length < 1000) break; from += 1000; }
+  return out;
+}
+function baseLayers(map) {
+  const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'});
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Imagery &copy; Esri'});
+  street.addTo(map); L.control.layers({'Map': street, 'Satellite': sat}).addTo(map);
+}
+function modal(html) {
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="card">${html}</div>`;
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); }); document.body.appendChild(m); return m;
+}
+function runCleanup() { cleanup.forEach(f => { try { f(); } catch (_) {} }); cleanup = []; }
+
+// ---------------------------------------------------------------- verify page (public)
+async function showVerify(code) {
+  root.innerHTML = `<div class="login card"><h1>Verify a MiLog report</h1>
+    <label>Code printed on the report</label><input id="vc" value="${esc(code || '')}" placeholder="A7F3C21E09">
+    <div class="row" style="margin-top:12px"><button class="primary" id="vb">Check</button><a href="#" class="mut">Sign in</a></div><div id="vr" style="margin-top:14px"></div></div>`;
+  const run = async () => {
+    const c = document.getElementById('vc').value.trim(); const out = document.getElementById('vr');
+    const {data, error} = await sb.rpc('verify_trip', {p_code: c});
+    if (error || !data) { out.innerHTML = `<p class="err">No trip found for this code. The report may not be genuine.</p>`; return; }
+    out.innerHTML = `<p>${pill('Genuine MiLog trip', 'p-ok')}</p><table>
+      <tr><th>Company</th><td>${esc(data.company)}</td></tr><tr><th>Vehicle</th><td>${esc(data.plate)} ${esc(data.vehicle)}</td></tr>
+      <tr><th>Driver</th><td>${esc(data.driver)}</td></tr><tr><th>Start</th><td>${dt(data.start_time)}</td></tr><tr><th>End</th><td>${dt(data.end_time)}</td></tr>
+      <tr><th>Odometer</th><td>${esc(data.start_odo)} &rarr; ${esc(data.end_odo ?? '-')}</td></tr>
+      <tr><th>Lowlands (GPS)</th><td>${km(data.lowlands_km, 2)}</td></tr><tr><th>Highlands (GPS)</th><td>${km(data.highlands_km, 2)}</td></tr></table>
+      <p class="mut">Compare these figures with the PDF you received.</p>`;
+  };
+  document.getElementById('vb').onclick = run; if (code) run();
+}
+
+// ---------------------------------------------------------------- login / register
+function showLogin(msg) {
+  root.innerHTML = `<div class="login"><div class="card">
+    <div class="logo" style="color:var(--ink)"><i style="color:#fff">&#10148;</i>MiLog dashboard</div>
+    <label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password">
+    <div class="row" style="margin-top:14px"><button class="primary" id="go">Sign in</button><span class="sp"></span><a href="#verify" class="mut">Verify a report</a></div>
+    <div class="err" id="er">${esc(msg || '')}</div></div>
+    <div class="card"><h2>New car-hire company?</h2><p class="mut">Register your company. MiLog will contact you to activate your licence.</p>
+    <button id="reg">Register company</button></div></div>`;
+  document.getElementById('go').onclick = async () => {
+    const {error} = await sb.auth.signInWithPassword({email: em.value.trim(), password: pw.value});
+    if (error) document.getElementById('er').textContent = error.message; else boot();
+  };
+  document.getElementById('reg').onclick = () => {
+    const m = modal(`<h2>Register your company</h2>
+      <label>Company name</label><input id="rc"><label>Your full name</label><input id="rn"><label>Phone</label><input id="rp">
+      <label>Email</label><input id="re" type="email"><label>Password (8+ characters)</label><input id="rw" type="password">
+      <div class="row" style="margin-top:14px"><button class="primary" id="rs">Register</button><button id="rx">Cancel</button></div><div class="err" id="rr"></div>`);
+    m.querySelector('#rx').onclick = () => m.remove();
+    m.querySelector('#rs').onclick = async () => {
+      const g = id => m.querySelector(id).value.trim();
+      if (!g('#rc') || !g('#rn') || g('#rw').length < 8) { m.querySelector('#rr').textContent = 'Fill in all fields'; return; }
+      const {error} = await sb.auth.signUp({email: g('#re'), password: m.querySelector('#rw').value,
+        options: {data: {signup_type: 'company', company_name: g('#rc'), full_name: g('#rn'), phone: g('#rp')}}});
+      if (error) { m.querySelector('#rr').textContent = error.message; return; }
+      m.innerHTML = `<div class="card"><h2>Thank you</h2><p>Your company is registered and waiting for activation. You'll be able to sign in once it's approved.</p><button onclick="this.closest('.modal').remove()">Close</button></div>`;
+    };
+  };
+}
+
+// ---------------------------------------------------------------- shell
+async function boot() {
+  runCleanup();
+  const h = location.hash;
+  if (h.startsWith('#verify')) return showVerify(decodeURIComponent((h.split('=')[1] || '')));
+  const {data: {session}} = await sb.auth.getSession();
+  if (!session) return showLogin();
+  const {data: prof} = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+  me = prof;
+  if (!me) return showLogin('Profile not found');
+  if (me.role === 'driver') { await sb.auth.signOut(); return showLogin('Driver accounts use the MiLog phone app.'); }
+  if (me.status !== 'approved') { await sb.auth.signOut(); return showLogin('Your account is waiting for approval by MiLog.'); }
+  if (me.company_id) { const {data} = await sb.from('companies').select('*').eq('id', me.company_id).single(); company = data; }
+  const nav = me.role === 'super_admin'
+    ? [['live','Live map'],['trips','All trips'],['companies','Companies'],['accounts','Users']]
+    : [['live','Live map'],['trips','Trips'],['vehicles','Vehicles'],['drivers','Drivers'],['settings','Rates & boundary']];
+  if (!nav.find(n => n[0] === page)) page = nav[0][0];
+  root.innerHTML = `<div class="app"><aside class="side"><div class="logo"><i>&#10148;</i>MiLog</div>
+    <nav class="nav">${nav.map(n => `<a href="#" data-p="${n[0]}" class="${n[0] === page ? 'on' : ''}">${n[1]}</a>`).join('')}</nav>
+    <div class="who">${esc(me.full_name || me.email)}<br>${esc(me.role === 'super_admin' ? 'Super admin' : company?.name || '')}<br><a href="#" id="out" style="color:#5EEAD4">Sign out</a></div></aside><main id="main"></main></div>`;
+  root.querySelectorAll('.nav a').forEach(a => a.onclick = e => { e.preventDefault(); page = a.dataset.p; boot(); });
+  document.getElementById('out').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); showLogin(); };
+  const main = document.getElementById('main');
+  ({live: pageLive, trips: pageTrips, companies: pageCompanies, accounts: pageAccounts, vehicles: pageVehicles, drivers: pageDrivers, settings: pageSettings}[page])(main);
+}
+
+// ---------------------------------------------------------------- live map
+async function pageLive(main) {
+  main.innerHTML = `<div class="row"><h1>Live map</h1><span class="sp"></span><span class="mut" id="upd"></span></div>
+    <div class="grid" id="stats"></div><div id="map"></div>
+    <div class="card" style="margin-top:16px"><h2>Cars on the road</h2><div id="list" class="mut">Loading...</div></div>`;
+  const map = L.map('map').setView([-29.5, 28.2], 8); baseLayers(map);
+  L.polygon((company?.boundary || DEFAULT_BOUNDARY), {color: '#7C3AED', weight: 1, fillOpacity: .06}).addTo(map);
+  const markers = {}; let trail = null, trips = {}, fitted = false;
+  const icon = t => L.divIcon({className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+    html: `<div class="car" style="background:${t.status === 'paused' ? '#64748B' : zoneColor(t.current_zone)}">&#9650;</div>`});
+  function render() {
+    const list = Object.values(trips);
+    const stale = t => !t.last_fix_at || Date.now() - new Date(t.last_fix_at) > 10 * 60000;
+    document.getElementById('stats').innerHTML =
+      `<div class="stat"><span>Active trips</span><b>${list.length}</b></div>
+       <div class="stat"><span>In highlands</span><b style="color:var(--high)">${list.filter(t => t.current_zone === 'highlands').length}</b></div>
+       <div class="stat"><span>In lowlands</span><b style="color:var(--warn)">${list.filter(t => t.current_zone === 'lowlands').length}</b></div>
+       <div class="stat"><span>No signal &gt;10 min</span><b style="color:var(--mut)">${list.filter(stale).length}</b></div>`;
+    for (const id in markers) if (!trips[id]) { map.removeLayer(markers[id]); delete markers[id]; }
+    const pts = [];
+    list.forEach(t => {
+      if (t.last_lat == null) return; const ll = [t.last_lat, t.last_lng]; pts.push(ll);
+      const pop = `<b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}<br>${esc(t.driver_name)}<br>${pill(t.current_zone || 'unknown', t.current_zone === 'highlands' ? 'p-high' : 'p-low')} ${statusPill(t.status)}<br>
+        ${km((t.low_m + t.high_m) / 1000, 1)} driven &middot; ${money(bill(t).total)}<br><span class="mut">Updated ${ago(t.last_fix_at)}</span><br><a href="#" data-trail="${t.id}">Show route</a>`;
+      if (!markers[t.id]) { markers[t.id] = L.marker(ll, {icon: icon(t)}).addTo(map).bindPopup(pop).bindTooltip(esc(t.plate), {permanent: true, direction: 'right', offset: [14, 0], className: 'lbl'}); }
+      else { markers[t.id].setLatLng(ll).setIcon(icon(t)).setPopupContent(pop); }
+    });
+    if (!fitted && pts.length) { map.fitBounds(pts, {padding: [60, 60], maxZoom: 12}); fitted = true; }
+    document.getElementById('list').innerHTML = list.length ? `<table><tr><th>Vehicle</th><th>Driver</th><th>Zone</th><th>Distance</th><th>Split</th><th>Cost so far</th><th>Last signal</th></tr>
+      ${list.map(t => `<tr class="click" data-id="${t.id}"><td><b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}</td><td>${esc(t.driver_name)}</td>
+      <td>${t.status === 'paused' ? statusPill('paused') : pill(t.current_zone || '-', t.current_zone === 'highlands' ? 'p-high' : 'p-low')}</td>
+      <td>${km((t.low_m + t.high_m) / 1000)}</td><td>${splitBar(t.low_m, t.high_m)}</td><td>${money(bill(t).total)}</td><td>${ago(t.last_fix_at)}</td></tr>`).join('')}</table>`
+      : 'No vehicles on a trip right now.';
+    document.querySelectorAll('#list tr[data-id]').forEach(r => r.onclick = () => { const m = markers[r.dataset.id]; if (m) { map.setView(m.getLatLng(), 13); m.openPopup(); } });
+    document.getElementById('upd').textContent = 'Updated ' + new Date().toLocaleTimeString('en-ZA');
+  }
+  map.on('popupopen', e => {
+    const a = e.popup.getElement().querySelector('[data-trail]'); if (!a) return;
+    a.onclick = async ev => { ev.preventDefault(); const {data} = await sb.from('track_points').select('lat,lng,time').eq('trip_id', a.dataset.trail).order('time', {ascending: false}).limit(1000);
+      if (trail) map.removeLayer(trail); trail = L.polyline((data || []).reverse().map(p => [p.lat, p.lng]), {color: '#0F766E', weight: 4}).addTo(map); };
+  });
+  async function load() {
+    const {data, error} = await sb.from('trips').select('*').in('status', ['active', 'paused']).order('start_time', {ascending: false}).limit(500);
+    if (error) { document.getElementById('list').textContent = error.message; return; }
+    trips = {}; (data || []).forEach(t => trips[t.id] = t); render();
+  }
+  await load();
+  const timer = setInterval(load, 20000);
+  const ch = sb.channel('live-trips').on('postgres_changes', {event: '*', schema: 'public', table: 'trips'}, p => {
+    const t = p.new; if (!t || !t.id) return;
+    if (t.status === 'completed') delete trips[t.id]; else trips[t.id] = t; render();
+  }).subscribe();
+  cleanup.push(() => clearInterval(timer), () => sb.removeChannel(ch), () => map.remove());
+}
+
+// ---------------------------------------------------------------- trips
+async function pageTrips(main) {
+  const to = new Date(), from = new Date(Date.now() - 30 * 864e5);
+  const d = x => x.toISOString().slice(0, 10);
+  main.innerHTML = `<h1>${me.role === 'super_admin' ? 'All trips' : 'Trips'}</h1>
+    <div class="card row"><div><label>From</label><input type="date" id="f" value="${d(from)}"></div><div><label>To</label><input type="date" id="t" value="${d(to)}"></div>
+    <div style="align-self:flex-end"><button class="primary" id="go">Show</button></div><span class="sp"></span><div style="align-self:flex-end"><button id="csv">Export CSV</button></div></div>
+    <div class="grid" id="sum"></div><div class="card" id="tbl">Loading...</div>`;
+  let rows = [];
+  const companies = {};
+  if (me.role === 'super_admin') { const {data} = await sb.from('companies').select('id,name'); (data || []).forEach(c => companies[c.id] = c.name); }
+  async function load() {
+    const f = new Date(document.getElementById('f').value + 'T00:00:00'), t = new Date(document.getElementById('t').value + 'T23:59:59');
+    rows = await fetchAll(() => sb.from('trips').select('*').gte('start_time', f.toISOString()).lte('start_time', t.toISOString()).order('start_time', {ascending: false}));
+    const b = rows.map(bill); const tot = b.reduce((a, x) => a + x.total, 0);
+    document.getElementById('sum').innerHTML = `<div class="stat"><span>Trips</span><b>${rows.length}</b></div>
+      <div class="stat"><span>Lowlands km (billed)</span><b>${km(b.reduce((a, x) => a + x.low, 0), 0)}</b></div>
+      <div class="stat"><span>Highlands km (billed)</span><b>${km(b.reduce((a, x) => a + x.high, 0), 0)}</b></div>
+      <div class="stat"><span>Total billed</span><b>${money(tot)}</b></div>`;
+    document.getElementById('tbl').innerHTML = rows.length ? `<table><tr><th>Start</th>${me.role === 'super_admin' ? '<th>Company</th>' : ''}<th>Vehicle</th><th>Driver</th><th>Status</th><th>Odometer</th><th>Split</th><th>Billed km</th><th>Total</th></tr>
+      ${rows.map((r, i) => `<tr class="click" data-i="${i}"><td>${dt(r.start_time)}</td>${me.role === 'super_admin' ? `<td>${esc(companies[r.company_id] || '')}</td>` : ''}<td><b>${esc(r.plate)}</b> ${esc(r.vehicle_name)}</td><td>${esc(r.driver_name)}</td><td>${statusPill(r.status)}</td>
+      <td>${esc(Math.round(r.start_odo))} &rarr; ${r.end_odo != null ? esc(Math.round(r.end_odo)) : '-'}</td><td>${splitBar(b[i].low, b[i].high)}</td><td>${km(b[i].low + b[i].high)}</td><td><b>${money(b[i].total)}</b></td></tr>`).join('')}</table>` : '<p class="mut">No trips in this period.</p>';
+    document.querySelectorAll('#tbl tr[data-i]').forEach(r => r.onclick = () => tripDetail(rows[r.dataset.i]));
+  }
+  document.getElementById('go').onclick = load;
+  document.getElementById('csv').onclick = () => {
+    const head = ['start_time','end_time','plate','vehicle','driver','purpose','client','status','start_odo','end_odo','gps_lowlands_km','gps_highlands_km','billed_lowlands_km','billed_highlands_km','rate_low','rate_high','standing','total'];
+    const lines = rows.map(r => { const b = bill(r); return [r.start_time, r.end_time, r.plate, r.vehicle_name, r.driver_name, r.purpose, r.hirer, r.status, r.start_odo, r.end_odo,
+      (r.low_m / 1000).toFixed(2), (r.high_m / 1000).toFixed(2), b.low.toFixed(2), b.high.toFixed(2), r.rate_low, r.rate_high, b.standing.toFixed(2), b.total.toFixed(2)]
+      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','); });
+    const blob = new Blob([[head.join(','), ...lines].join('\n')], {type: 'text/csv'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'milog_trips.csv'; a.click();
+  };
+  load();
+}
+
+async function tripDetail(t) {
+  const b = bill(t);
+  const m = modal(`<div class="row"><h2>${esc(t.plate)} &middot; ${esc(t.vehicle_name)}</h2><span class="sp"></span><button class="small" id="x">Close</button></div>
+    <p class="mut">${esc(t.driver_name)} &middot; ${dt(t.start_time)} &rarr; ${dt(t.end_time)} &middot; code ${esc(t.id.replace(/-/g, '').slice(0, 10).toUpperCase())}</p>
+    <div id="tmap" class="map" style="height:300px"></div>
+    <table style="margin-top:12px"><tr><th>Lowlands</th><td>${km(b.low, 2)} &times; ${money(t.rate_low)}</td><td>${money(b.lowCost)}</td></tr>
+    <tr><th>Highlands</th><td>${km(b.high, 2)} &times; ${money(t.rate_high)}</td><td>${money(b.highCost)}</td></tr>
+    <tr><th>Standing</th><td>${t.standing_mode === 'per_day' ? b.days + ' day(s)' : 'per trip'}</td><td>${money(b.standing)}</td></tr>
+    <tr><th>Total</th><td class="mut">Basis: ${b.basis}</td><td><b>${money(b.total)}</b></td></tr></table>
+    <h2 style="margin-top:16px">Trip log</h2><div id="ev" class="mut">Loading...</div>`);
+  m.querySelector('.card').style.width = 'min(820px,96vw)';
+  m.querySelector('#x').onclick = () => m.remove();
+  const map = L.map(m.querySelector('#tmap')).setView([-29.5, 28.2], 8); baseLayers(map);
+  const pts = await fetchAll(() => sb.from('track_points').select('lat,lng,zone,time').eq('trip_id', t.id).order('time'));
+  for (let i = 1; i < pts.length; i++) L.polyline([[pts[i - 1].lat, pts[i - 1].lng], [pts[i].lat, pts[i].lng]], {color: zoneColor(pts[i].zone), weight: 4}).addTo(map);
+  if (pts.length) { map.fitBounds(pts.map(p => [p.lat, p.lng]), {padding: [20, 20]}); L.circleMarker([pts[0].lat, pts[0].lng], {radius: 6, color: '#16A34A', fillOpacity: 1}).addTo(map); L.circleMarker([pts.at(-1).lat, pts.at(-1).lng], {radius: 6, color: '#DC2626', fillOpacity: 1}).addTo(map); }
+  const {data: ev} = await sb.from('trip_events').select('*').eq('trip_id', t.id).order('time');
+  m.querySelector('#ev').innerHTML = (ev || []).length ? `<table>${ev.map(e => `<tr><td>${new Date(e.time).toLocaleTimeString('en-ZA', {hour: '2-digit', minute: '2-digit'})}</td><td>${esc(e.type)}</td><td>${e.zone ? pill(e.zone, e.zone === 'highlands' ? 'p-high' : 'p-low') : ''}</td><td>${km(e.dist_m / 1000, 2)}</td><td>${esc(e.note)}</td></tr>`).join('')}</table>` : 'No events.';
+}
+
+// ---------------------------------------------------------------- super admin: companies
+async function pageCompanies(main) {
+  main.innerHTML = `<div class="row"><h1>Companies</h1><span class="sp"></span><button class="primary" id="add">Add company</button></div>
+    <div class="card row"><input id="q" placeholder="Search companies" style="max-width:280px"><select id="fs" style="max-width:200px"><option value="">All statuses</option><option>active</option><option>pending</option><option>suspended</option></select></div>
+    <div class="card" id="tbl">Loading...</div>`;
+  const [{data: cs}, {data: ps}] = await Promise.all([
+    sb.from('companies').select('*').order('created_at', {ascending: false}),
+    sb.from('profiles').select('company_id,role,status')]);
+  const count = (id, f) => (ps || []).filter(p => p.company_id === id && f(p)).length;
+  const draw = () => {
+    const q = document.getElementById('q').value.trim().toLowerCase(), fs = document.getElementById('fs').value;
+    const rows = (cs || []).filter(c => (!fs || c.status === fs) && (!q || `${c.name} ${c.contact} ${c.code}`.toLowerCase().includes(q)));
+    document.getElementById('tbl').innerHTML = rows.length ? `<table><tr><th>Company</th><th>Code</th><th>Status</th><th>Driver licences</th><th>Office users</th><th>Licence expires</th><th>Offline days</th><th></th></tr>
+      ${rows.map(c => `<tr><td><b>${esc(c.name)}</b><br><span class="mut">${esc(c.contact)}</span></td><td><code>${esc(c.code)}</code></td><td>${statusPill(c.status)}</td>
+      <td>${count(c.id, p => p.role === 'driver' && p.status === 'approved')} / ${c.driver_seats}</td><td>${count(c.id, p => p.role === 'company_admin')}</td>
+      <td>${c.licence_expires_at ? dt(c.licence_expires_at) : '<span class="mut">none</span>'}</td><td>${c.offline_days}</td>
+      <td class="row"><button class="small" data-e="${c.id}">Edit</button><button class="small" data-u="${c.id}">Users</button></td></tr>`).join('')}</table>`
+      : '<p class="mut">No companies yet. Press "Add company".</p>';
+    document.querySelectorAll('#tbl [data-e]').forEach(b => b.onclick = () => editCompany(cs.find(c => c.id === b.dataset.e), main));
+    document.querySelectorAll('#tbl [data-u]').forEach(b => b.onclick = () => { accountsCompany = b.dataset.u; page = 'accounts'; boot(); });
+  };
+  document.getElementById('q').oninput = draw; document.getElementById('fs').onchange = draw;
+  document.getElementById('add').onclick = () => editCompany(null, main);
+  draw();
+}
+
+function editCompany(c, main) {
+  const m = modal(`<h2>${c ? esc(c.name) : 'Add company'}</h2>
+    <label>Company name</label><input id="nm" value="${esc(c?.name || '')}">
+    <label>Contact (phone, email, person)</label><input id="ct" value="${esc(c?.contact || '')}">
+    <label>Status</label><select id="st">${['active', 'pending', 'suspended'].map(s => `<option ${s === (c?.status || 'active') ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <label>Driver licences (seats)</label><input id="se" type="number" min="0" value="${c?.driver_seats ?? 5}">
+    <label>Licence expires on (empty = no expiry)</label><input id="ex" type="date" value="${c?.licence_expires_at ? c.licence_expires_at.slice(0, 10) : ''}">
+    <label>Days a phone may stay offline</label><input id="od" type="number" min="1" max="60" value="${c?.offline_days ?? 7}">
+    ${c ? `<p class="mut">Company code for new drivers: <code>${esc(c.code)}</code></p>` : ''}
+    <div class="row" style="margin-top:14px"><button class="primary" id="sv">${c ? 'Save' : 'Add company'}</button><button id="cx">Cancel</button><span class="sp"></span>${c ? '<button class="danger" id="dl">Delete</button>' : ''}</div><div class="err" id="er"></div>`);
+  const v = id => m.querySelector(id).value;
+  m.querySelector('#cx').onclick = () => m.remove();
+  m.querySelector('#sv').onclick = async () => {
+    const ex = v('#ex');
+    const {data, error} = await sb.rpc('admin_save_company', {p_company: c?.id ?? null, p_name: v('#nm'), p_contact: v('#ct'), p_status: v('#st'),
+      p_seats: Number(v('#se') || 0), p_expires: ex ? new Date(ex + 'T23:59:59').toISOString() : null, p_offline_days: Number(v('#od') || 7)});
+    if (error) { m.querySelector('#er').textContent = error.message; return; }
+    if (!c) { m.innerHTML = `<div class="card"><h2>${esc(data.name)} added</h2><p>Company code for its drivers: <code style="font-size:20px">${esc(data.code)}</code></p>
+      <p class="mut">Next: add the office user and drivers under Users, or give drivers this code to register in the app.</p><button class="primary" id="ok">Done</button></div>`;
+      m.querySelector('#ok').onclick = () => { m.remove(); pageCompanies(main); }; return; }
+    m.remove(); pageCompanies(main);
+  };
+  if (c) m.querySelector('#dl').onclick = async () => {
+    if (!confirm(`Delete ${c.name}? This cannot be undone. Companies with users or trips cannot be deleted; suspend them instead.`)) return;
+    const {error} = await sb.rpc('admin_delete_company', {p_company: c.id});
+    if (error) { m.querySelector('#er').textContent = error.message; return; }
+    m.remove(); pageCompanies(main);
+  };
+}
+
+// ---------------------------------------------------------------- super admin: users
+let accountsCompany = '';
+async function adminUsers(action, payload) {
+  const {data, error} = await sb.functions.invoke('admin-users', {body: {action, ...payload}});
+  if (error) {
+    let msg = error.message;
+    try { const b = await error.context.json(); if (b?.error) msg = b.error; } catch (_) {}
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+function showPassword(email, password) {
+  const m = modal(`<h2>Temporary password</h2><p>Give these sign-in details to the user. They are shown only once.</p>
+    <table><tr><th>Email</th><td><b>${esc(email)}</b></td></tr><tr><th>Password</th><td><code style="font-size:20px">${esc(password)}</code></td></tr></table>
+    <div class="row" style="margin-top:14px"><button class="primary" id="cp">Copy</button><button id="ok">Done</button></div>`);
+  m.querySelector('#cp').onclick = async () => { try { await navigator.clipboard.writeText(`MiLog sign-in\nEmail: ${email}\nPassword: ${password}`); m.querySelector('#cp').textContent = 'Copied'; } catch (_) {} };
+  m.querySelector('#ok').onclick = () => m.remove();
+}
+
+const roleName = r => ({super_admin: 'Super admin', company_admin: 'Office', driver: 'Driver'}[r] || r);
+
+async function pageAccounts(main) {
+  main.innerHTML = `<div class="row"><h1>Users</h1><span class="sp"></span><button class="primary" id="add">Add user</button></div>
+    <div class="card row"><input id="q" placeholder="Search name, email, phone" style="max-width:260px">
+    <select id="fl" style="max-width:200px"><option value="">All statuses</option><option value="pending">Waiting for approval</option><option value="approved">Approved</option><option value="disabled">Disabled</option><option value="rejected">Rejected</option></select>
+    <select id="fr" style="max-width:160px"><option value="">All roles</option><option value="driver">Drivers</option><option value="company_admin">Office</option><option value="super_admin">Super admins</option></select>
+    <select id="fc" style="max-width:220px"><option value="">All companies</option></select></div>
+    <div class="card" id="tbl">Loading...</div>`;
+  const {data: cs} = await sb.from('companies').select('id,name,driver_seats').order('name');
+  const cname = id => (cs || []).find(c => c.id === id)?.name;
+  const fc = document.getElementById('fc'), fl = document.getElementById('fl'), fr = document.getElementById('fr');
+  fc.innerHTML += (cs || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  fc.value = accountsCompany; accountsCompany = '';
+  let ps = [];
+  const draw = () => {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    const rows = ps.filter(p => (!fl.value || p.status === fl.value) && (!fr.value || p.role === fr.value) && (!fc.value || p.company_id === fc.value)
+      && (!q || `${p.full_name} ${p.email} ${p.phone}`.toLowerCase().includes(q)));
+    document.getElementById('tbl').innerHTML = rows.length ? `<table><tr><th>Name</th><th>Role</th><th>Company</th><th>Status</th><th>Phone locked</th><th>Last seen</th><th></th></tr>
+      ${rows.map(p => `<tr><td><b>${esc(p.full_name) || '<span class="mut">no name</span>'}</b><br><span class="mut">${esc(p.email)} ${esc(p.phone)}</span></td><td>${roleName(p.role)}</td>
+      <td>${p.company_id ? esc(cname(p.company_id) || '') : (p.role === 'super_admin' ? '<span class="mut">-</span>' : '<span class="err">no company</span>')}</td>
+      <td>${statusPill(p.status)}</td><td>${p.device_id ? 'Yes, ' + dt(p.device_bound_at) : '<span class="mut">not yet</span>'}</td><td>${ago(p.last_seen_at)}</td>
+      <td class="row">${p.id === me.id ? '<span class="mut">you</span>' : `${p.status === 'pending' ? `<button class="small primary" data-a="approved" data-u="${p.id}">Approve</button><button class="small danger" data-a="rejected" data-u="${p.id}">Reject</button>` : ''}
+        <button class="small" data-e="${p.id}">Edit</button>`}</td></tr>`).join('')}</table>` : '<p class="mut">Nothing here.</p>';
+    document.querySelectorAll('#tbl [data-a]').forEach(b => b.onclick = async () => {
+      const p = ps.find(x => x.id === b.dataset.u);
+      if (b.dataset.a === 'approved' && p.role !== 'super_admin' && !p.company_id) { editUser(p); return; }
+      const {error} = await sb.rpc('admin_set_user', {p_user: p.id, p_status: b.dataset.a}); if (error) alert(error.message); load(); });
+    document.querySelectorAll('#tbl [data-e]').forEach(b => b.onclick = () => editUser(ps.find(x => x.id === b.dataset.e)));
+  };
+  async function load() {
+    const {data} = await sb.from('profiles').select('*').order('created_at', {ascending: false});
+    ps = data || []; draw();
+  }
+  const companySelect = sel => `<select id="co"><option value="">(none)</option>${(cs || []).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+  const roleSelect = sel => `<select id="ro">${['driver', 'company_admin', 'super_admin'].map(r => `<option value="${r}" ${r === sel ? 'selected' : ''}>${roleName(r)}</option>`).join('')}</select>`;
+
+  function addUser() {
+    const m = modal(`<h2>Add user</h2>
+      <label>Full name</label><input id="nm"><label>Email (used to sign in)</label><input id="em" type="email"><label>Phone</label><input id="ph">
+      <label>Role</label>${roleSelect('driver')}<label>Company</label>${companySelect(fc.value || '')}
+      <label>Status</label><select id="st"><option value="approved">Approved (can sign in now)</option><option value="pending">Waiting for approval</option></select>
+      <p class="mut">MiLog makes the login and shows a temporary password to give to the user.</p>
+      <div class="row" style="margin-top:14px"><button class="primary" id="sv">Create user</button><button id="cx">Cancel</button></div><div class="err" id="er"></div>`);
+    const v = id => m.querySelector(id).value.trim();
+    m.querySelector('#cx').onclick = () => m.remove();
+    m.querySelector('#sv').onclick = async () => {
+      const b = m.querySelector('#sv'); b.disabled = true; m.querySelector('#er').textContent = '';
+      try {
+        const r = await adminUsers('create', {full_name: v('#nm'), email: v('#em'), phone: v('#ph'), role: v('#ro'), company_id: v('#co') || null, status: v('#st')});
+        m.remove(); showPassword(r.email, r.password); load();
+      } catch (e) { m.querySelector('#er').textContent = e.message; b.disabled = false; }
+    };
+  }
+
+  function editUser(p) {
+    const m = modal(`<h2>${esc(p.full_name || p.email)}</h2><p class="mut">${esc(p.email)}</p>
+      <label>Full name</label><input id="nm" value="${esc(p.full_name)}"><label>Phone</label><input id="ph" value="${esc(p.phone)}">
+      <label>Role</label>${roleSelect(p.role)}<label>Company</label>${companySelect(p.company_id)}
+      <label>Status</label><select id="st">${['approved', 'pending', 'disabled', 'rejected'].map(s => `<option ${s === p.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <div class="row" style="margin-top:14px"><button class="primary" id="sv">Save</button><button id="cx">Cancel</button></div><div class="err" id="er"></div>
+      <h2 style="margin-top:18px">More</h2><div class="row">
+        <button id="pw">New temporary password</button>
+        ${p.device_id ? '<button id="rd">Unlock phone (new phone)</button>' : ''}
+        <button class="danger" id="dl">Delete user</button></div>`);
+    const v = id => m.querySelector(id).value.trim();
+    const err = t => m.querySelector('#er').textContent = t;
+    m.querySelector('#cx').onclick = () => m.remove();
+    m.querySelector('#sv').onclick = async () => {
+      const {error} = await sb.rpc('admin_update_user', {p_user: p.id, p_full_name: v('#nm'), p_phone: v('#ph'), p_role: v('#ro'), p_company: v('#co') || null, p_status: v('#st')});
+      if (error) { err(error.message); return; } m.remove(); load();
+    };
+    m.querySelector('#pw').onclick = async () => {
+      if (!confirm(`Make a new temporary password for ${p.email}? The old password stops working.`)) return;
+      try { const r = await adminUsers('set_password', {user_id: p.id}); m.remove(); showPassword(p.email, r.password); } catch (e) { err(e.message); }
+    };
+    if (p.device_id) m.querySelector('#rd').onclick = async () => {
+      if (!confirm('Unlock this account so it can be used on a new phone?')) return;
+      const {error} = await sb.rpc('admin_reset_device', {p_user: p.id}); if (error) { err(error.message); return; } m.remove(); load();
+    };
+    m.querySelector('#dl').onclick = async () => {
+      if (!confirm(`Delete ${p.email}? This cannot be undone. Users with trips cannot be deleted; disable them instead.`)) return;
+      try { await adminUsers('delete', {user_id: p.id}); m.remove(); load(); } catch (e) { err(e.message); }
+    };
+  }
+
+  ['q'].forEach(id => document.getElementById(id).oninput = draw);
+  ['fl', 'fr', 'fc'].forEach(id => document.getElementById(id).onchange = draw);
+  document.getElementById('add').onclick = addUser;
+  load();
+}
+
+// ---------------------------------------------------------------- company: vehicles
+async function pageVehicles(main) {
+  main.innerHTML = `<div class="row"><h1>Vehicles</h1><span class="sp"></span><button class="primary" id="add">Add vehicle</button></div><div class="card" id="tbl">Loading...</div>`;
+  const {data: vs} = await sb.from('vehicles').select('*').order('plate');
+  document.getElementById('tbl').innerHTML = (vs || []).length ? `<table><tr><th>Plate</th><th>Vehicle</th><th>Odometer</th><th>Status</th><th></th></tr>
+    ${vs.map((v, i) => `<tr><td><b>${esc(v.plate)}</b></td><td>${esc(v.name)}</td><td>${Math.round(v.odometer).toLocaleString('en-ZA')} km</td><td>${v.active ? pill('in use', 'p-ok') : pill('hidden', 'p-mut')}</td><td><button class="small" data-i="${i}">Edit</button></td></tr>`).join('')}</table>`
+    : '<p class="mut">Add your vehicles. Drivers choose one when they start a trip.</p>';
+  const edit = v => {
+    const m = modal(`<h2>${v ? 'Edit vehicle' : 'Add vehicle'}</h2><label>Number plate</label><input id="pl" value="${esc(v?.plate || '')}">
+      <label>Make and model</label><input id="nm" value="${esc(v?.name || '')}"><label>Odometer (km)</label><input id="od" type="number" value="${v ? Math.round(v.odometer) : ''}">
+      <label><input type="checkbox" id="ac" style="width:auto" ${!v || v.active ? 'checked' : ''}> Available to drivers</label>
+      <div class="row" style="margin-top:14px"><button class="primary" id="sv">Save</button><button id="cx">Cancel</button></div><div class="err" id="er"></div>`);
+    m.querySelector('#cx').onclick = () => m.remove();
+    m.querySelector('#sv').onclick = async () => {
+      const row = {plate: m.querySelector('#pl').value.trim().toUpperCase(), name: m.querySelector('#nm').value.trim(), odometer: Number(m.querySelector('#od').value || 0), active: m.querySelector('#ac').checked};
+      if (!row.plate || !row.name) { m.querySelector('#er').textContent = 'Enter plate and model'; return; }
+      const {error} = v ? await sb.from('vehicles').update(row).eq('id', v.id) : await sb.from('vehicles').insert({...row, company_id: me.company_id});
+      if (error) { m.querySelector('#er').textContent = error.message; return; }
+      m.remove(); pageVehicles(main);
+    };
+  };
+  document.getElementById('add').onclick = () => edit(null);
+  document.querySelectorAll('#tbl button[data-i]').forEach(b => b.onclick = () => edit(vs[b.dataset.i]));
+}
+
+// ---------------------------------------------------------------- company: drivers
+async function pageDrivers(main) {
+  const {data: ps} = await sb.from('profiles').select('*').eq('role', 'driver').order('full_name');
+  const used = (ps || []).filter(p => p.status === 'approved').length;
+  main.innerHTML = `<h1>Drivers</h1>
+    <div class="grid"><div class="stat"><span>Driver licences used</span><b>${used} / ${company?.driver_seats ?? 0}</b></div>
+    <div class="stat"><span>Company code for new drivers</span><b><code>${esc(company?.code)}</code></b></div>
+    <div class="stat"><span>Licence valid until</span><b style="font-size:16px">${company?.licence_expires_at ? dt(company.licence_expires_at) : 'No expiry set'}</b></div></div>
+    <div class="card"><p class="mut" style="margin-top:0">Drivers install MiLog, tap "New driver" and enter the company code above. MiLog approves each account. To add more licences or move a driver to a new phone, contact MiLog.</p>
+    ${(ps || []).length ? `<table><tr><th>Name</th><th>Contact</th><th>Status</th><th>Phone locked</th><th>Last seen</th></tr>${ps.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td>${esc(p.email)}<br><span class="mut">${esc(p.phone)}</span></td><td>${statusPill(p.status)}</td><td>${p.device_id ? 'Yes' : '<span class="mut">not yet</span>'}</td><td>${ago(p.last_seen_at)}</td></tr>`).join('')}</table>` : '<p class="mut">No drivers yet.</p>'}</div>`;
+}
+
+// ---------------------------------------------------------------- company: rates & boundary
+async function pageSettings(main) {
+  const c = company;
+  let pts = (c.boundary && c.boundary.length >= 3 ? c.boundary : DEFAULT_BOUNDARY).map(p => [p[0], p[1]]);
+  main.innerHTML = `<h1>Rates and highlands boundary</h1>
+    <div class="card"><h2>Rates (Maloti)</h2><div class="grid">
+      <div><label>Lowlands per km</label><input id="rl" type="number" step="0.01" value="${c.rate_low}"></div>
+      <div><label>Highlands per km</label><input id="rh" type="number" step="0.01" value="${c.rate_high}"></div>
+      <div><label>Standing charge</label><input id="sc" type="number" step="0.01" value="${c.standing}"></div>
+      <div><label>Standing charge is</label><select id="sm"><option value="per_trip">per trip</option><option value="per_day">per day</option></select></div>
+      <div><label>When the driver enters the end odometer</label><select id="bo"><option value="true">bill odometer km (split by GPS)</option><option value="false">bill GPS km</option></select></div>
+      <div><label>Highlands decided by</label><select id="zm"><option value="boundary">boundary on the map</option><option value="altitude">altitude</option></select></div>
+      <div><label>Highlands start at altitude (m)</label><input id="at" type="number" value="${c.altitude_threshold}"></div></div></div>
+    <div class="card"><div class="row"><h2 style="margin:0">Highlands boundary</h2><span class="sp"></span><button class="small" id="undo">Remove last point</button><button class="small" id="clr">Clear</button><button class="small" id="def">Reset to default</button></div>
+      <p class="mut">The purple area is the highlands. Drag points to move them, click a point to delete it, click a line to add a point there. Switch to Satellite view to follow the terrain.</p>
+      <div id="bmap" class="map"></div></div>
+    <div class="row"><button class="primary" id="save">Save and send to all phones</button><span id="msg" class="mut"></span></div>`;
+  sm.value = c.standing_mode; bo.value = String(c.bill_by_odo); zm.value = c.zone_mode;
+  const map = L.map('bmap').setView([-29.5, 28.2], 8); baseLayers(map); cleanup.push(() => map.remove());
+  let poly = null, handles = [];
+  function draw() {
+    if (poly) map.removeLayer(poly); handles.forEach(h => map.removeLayer(h)); handles = [];
+    poly = L.polygon(pts, {color: '#7C3AED', weight: 2, fillOpacity: .15}).addTo(map);
+    poly.on('click', e => { // insert point on nearest edge
+      let best = 0, bd = Infinity; for (let i = 0; i < pts.length; i++) { const a = map.latLngToLayerPoint(pts[i]), b = map.latLngToLayerPoint(pts[(i + 1) % pts.length]), p = map.latLngToLayerPoint(e.latlng);
+        const d = L.LineUtil.pointToSegmentDistance(p, a, b); if (d < bd) { bd = d; best = i; } }
+      pts.splice(best + 1, 0, [e.latlng.lat, e.latlng.lng]); draw(); });
+    pts.forEach((p, i) => { const h = L.marker(p, {draggable: true, icon: L.divIcon({className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: '<div style="width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #7C3AED"></div>'})}).addTo(map);
+      h.on('dragend', () => { const ll = h.getLatLng(); pts[i] = [ll.lat, ll.lng]; draw(); });
+      h.on('click', () => { if (pts.length > 3) { pts.splice(i, 1); draw(); } }); handles.push(h); });
+  }
+  map.on('click', e => { if (pts.length < 3) { pts.push([e.latlng.lat, e.latlng.lng]); draw(); } });
+  draw(); map.fitBounds(pts, {padding: [20, 20]});
+  undo.onclick = () => { if (pts.length > 3) { pts.pop(); draw(); } };
+  clr.onclick = () => { if (confirm('Clear the boundary and draw a new one? Click the map to add the first 3 points.')) { pts = []; draw(); } };
+  def.onclick = () => { pts = DEFAULT_BOUNDARY.map(p => [...p]); draw(); };
+  save.onclick = async () => {
+    if (pts.length < 3) { msg.textContent = 'The boundary needs at least 3 points.'; return; }
+    const row = {rate_low: Number(rl.value), rate_high: Number(rh.value), standing: Number(sc.value), standing_mode: sm.value, bill_by_odo: bo.value === 'true',
+      zone_mode: zm.value, altitude_threshold: Number(at.value), boundary: pts.map(p => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))])};
+    const {error} = await sb.from('companies').update(row).eq('id', c.id);
+    msg.textContent = error ? error.message : 'Saved. Phones get the new settings next time they are online.';
+    if (!error) Object.assign(company, row);
+  };
+}
+
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#verify')) boot(); });
+boot();
+</script>
+</body>
+</html>
