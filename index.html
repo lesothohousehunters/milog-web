@@ -82,25 +82,26 @@ const money = v => 'M ' + Number(v || 0).toLocaleString('en-ZA', {minimumFractio
 const km = (v, d = 1) => Number(v || 0).toLocaleString('en-ZA', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' km';
 const dt = s => s ? new Date(s).toLocaleString('en-ZA', {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '-';
 const ago = s => { if (!s) return 'never'; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
-const zoneColor = z => z === 'highlands' ? '#8B5CF6' : z === 'lowlands' ? '#F59E0B' : '#64748B';
+const zoneColor = z => z === 'highlands' ? '#8B5CF6' : z === 'lowlands' ? '#F59E0B' : z === 'outside' ? '#0EA5E9' : '#64748B';
 const pill = (t, cls) => `<span class="pill ${cls}">${esc(t)}</span>`;
 const statusPill = s => pill(s, {approved:'p-ok', active:'p-ok', completed:'p-mut', pending:'p-wait', paused:'p-wait', rejected:'p-bad', disabled:'p-bad', suspended:'p-bad'}[s] || 'p-mut');
 function bill(t) {
-  const gLow = t.low_m / 1000, gHigh = t.high_m / 1000, gps = gLow + gHigh;
-  let low = gLow, high = gHigh, basis = 'GPS';
+  const gLow = t.low_m / 1000, gHigh = t.high_m / 1000, gOut = (t.out_m || 0) / 1000, gps = gLow + gHigh + gOut;
+  let low = gLow, high = gHigh, out = gOut, basis = 'GPS';
   if (t.bill_by_odo && t.end_odo != null && Number(t.end_odo) > Number(t.start_odo)) {
-    const o = t.end_odo - t.start_odo, share = gps > 0 ? gHigh / gps : 0;
-    high = o * share; low = o - high; basis = 'Odometer';
+    const o = t.end_odo - t.start_odo;
+    high = gps > 0 ? o * gHigh / gps : 0; out = gps > 0 ? o * gOut / gps : 0; low = o - high - out; basis = 'Odometer';
   }
   const hours = ((t.end_time ? new Date(t.end_time) : new Date()) - new Date(t.start_time)) / 3.6e6;
   const days = Math.max(1, Math.ceil(hours / 24));
   const standing = t.standing_mode === 'per_day' ? t.standing * days : Number(t.standing);
-  const total = standing + low * t.rate_low + high * t.rate_high;
-  return {low, high, standing, total, days, basis, lowCost: low * t.rate_low, highCost: high * t.rate_high};
+  const rateOut = Number(t.rate_out || 0);
+  const total = standing + low * t.rate_low + high * t.rate_high + out * rateOut;
+  return {low, high, out, standing, total, days, basis, lowCost: low * t.rate_low, highCost: high * t.rate_high, outCost: out * rateOut};
 }
-function splitBar(low, high) {
-  const t = low + high; const a = t ? low / t * 100 : 0;
-  return `<div class="bar"><div style="width:${a}%;background:var(--low)"></div><div style="width:${t ? 100 - a : 0}%;background:var(--high)"></div></div>`;
+function splitBar(low, high, out = 0) {
+  const t = low + high + out; const a = t ? low / t * 100 : 0, c = t ? out / t * 100 : 0;
+  return `<div class="bar"><div style="width:${a}%;background:var(--low)"></div><div style="width:${t ? 100 - a - c : 0}%;background:var(--high)"></div><div style="width:${c}%;background:#0EA5E9"></div></div>`;
 }
 async function fetchAll(q) { // Supabase returns max 1000 rows per request
   let out = [], from = 0;
@@ -131,7 +132,7 @@ async function showVerify(code) {
       <tr><th>Company</th><td>${esc(data.company)}</td></tr><tr><th>Vehicle</th><td>${esc(data.plate)} ${esc(data.vehicle)}</td></tr>
       <tr><th>Driver</th><td>${esc(data.driver)}</td></tr><tr><th>Start</th><td>${dt(data.start_time)}</td></tr><tr><th>End</th><td>${dt(data.end_time)}</td></tr>
       <tr><th>Odometer</th><td>${esc(data.start_odo)} &rarr; ${esc(data.end_odo ?? '-')}</td></tr>
-      <tr><th>Lowlands (GPS)</th><td>${km(data.lowlands_km, 2)}</td></tr><tr><th>Highlands (GPS)</th><td>${km(data.highlands_km, 2)}</td></tr></table>
+      <tr><th>Lowlands (GPS)</th><td>${km(data.lowlands_km, 2)}</td></tr><tr><th>Highlands (GPS)</th><td>${km(data.highlands_km, 2)}</td></tr>${Number(data.outside_km) > 0 ? `<tr><th>Outside Lesotho (GPS)</th><td>${km(data.outside_km, 2)}</td></tr>` : ''}</table>
       <p class="mut">Compare these figures with the PDF you received.</p>`;
   };
   document.getElementById('vb').onclick = run; if (code) run();
@@ -181,7 +182,7 @@ async function boot() {
   if (me.status !== 'approved') { await sb.auth.signOut(); return showLogin('Your account is waiting for approval by MiLog.'); }
   if (me.company_id) { const {data} = await sb.from('companies').select('*').eq('id', me.company_id).single(); company = data; }
   const nav = me.role === 'super_admin'
-    ? [['live','Live map'],['trips','All trips'],['companies','Companies'],['accounts','Users'],['usage','App usage']]
+    ? [['live','Live map'],['trips','All trips'],['companies','Companies'],['accounts','Users'],['usage','App usage'],['ads','Adverts']]
     : [['live','Live map'],['trips','Trips'],['vehicles','Vehicles'],['drivers','Drivers'],['settings','Rates & boundary']];
   if (!nav.find(n => n[0] === page)) page = nav[0][0];
   root.innerHTML = `<div class="app"><aside class="side"><div class="logo">${LOGO}MiLog</div>
@@ -192,7 +193,7 @@ async function boot() {
   root.querySelectorAll('.nav a').forEach(a => a.onclick = e => { e.preventDefault(); page = a.dataset.p; boot(); });
   document.getElementById('out').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); showLogin(); };
   const main = document.getElementById('main');
-  ({live: pageLive, trips: pageTrips, companies: pageCompanies, accounts: pageAccounts, usage: pageUsage, vehicles: pageVehicles, drivers: pageDrivers, settings: pageSettings}[page])(main);
+  ({live: pageLive, trips: pageTrips, companies: pageCompanies, accounts: pageAccounts, usage: pageUsage, ads: pageAds, vehicles: pageVehicles, drivers: pageDrivers, settings: pageSettings}[page])(main);
 }
 
 // ---------------------------------------------------------------- live map
@@ -218,7 +219,7 @@ async function pageLive(main) {
     list.forEach(t => {
       if (t.last_lat == null) return; const ll = [t.last_lat, t.last_lng]; pts.push(ll);
       const pop = `<b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}<br>${esc(t.driver_name)}<br>${pill(t.current_zone || 'unknown', t.current_zone === 'highlands' ? 'p-high' : 'p-low')} ${statusPill(t.status)}<br>
-        ${km((t.low_m + t.high_m) / 1000, 1)} driven &middot; ${money(bill(t).total)}<br><span class="mut">Updated ${ago(t.last_fix_at)}</span><br><a href="#" data-trail="${t.id}">Show route</a>`;
+        ${km((t.low_m + t.high_m + (t.out_m || 0)) / 1000, 1)} driven &middot; ${money(bill(t).total)}<br><span class="mut">Updated ${ago(t.last_fix_at)}</span><br><a href="#" data-trail="${t.id}">Show route</a>`;
       if (!markers[t.id]) { markers[t.id] = L.marker(ll, {icon: icon(t)}).addTo(map).bindPopup(pop).bindTooltip(esc(t.plate), {permanent: true, direction: 'right', offset: [14, 0], className: 'lbl'}); }
       else { markers[t.id].setLatLng(ll).setIcon(icon(t)).setPopupContent(pop); }
     });
@@ -226,7 +227,7 @@ async function pageLive(main) {
     document.getElementById('list').innerHTML = list.length ? `<table><tr><th>Vehicle</th><th>Driver</th><th>Zone</th><th>Distance</th><th>Split</th><th>Cost so far</th><th>Last signal</th></tr>
       ${list.map(t => `<tr class="click" data-id="${t.id}"><td><b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}</td><td>${esc(t.driver_name)}</td>
       <td>${t.status === 'paused' ? statusPill('paused') : pill(t.current_zone || '-', t.current_zone === 'highlands' ? 'p-high' : 'p-low')}</td>
-      <td>${km((t.low_m + t.high_m) / 1000)}</td><td>${splitBar(t.low_m, t.high_m)}</td><td>${money(bill(t).total)}</td><td>${ago(t.last_fix_at)}</td></tr>`).join('')}</table>`
+      <td>${km((t.low_m + t.high_m + (t.out_m || 0)) / 1000)}</td><td>${splitBar(t.low_m, t.high_m, t.out_m || 0)}</td><td>${money(bill(t).total)}</td><td>${ago(t.last_fix_at)}</td></tr>`).join('')}</table>`
       : 'No vehicles on a trip right now.';
     document.querySelectorAll('#list tr[data-id]').forEach(r => r.onclick = () => { const m = markers[r.dataset.id]; if (m) { map.setView(m.getLatLng(), 13); m.openPopup(); } });
     document.getElementById('upd').textContent = 'Updated ' + new Date().toLocaleTimeString('en-ZA');
@@ -268,17 +269,18 @@ async function pageTrips(main) {
     document.getElementById('sum').innerHTML = `<div class="stat"><span>Trips</span><b>${rows.length}</b></div>
       <div class="stat"><span>Lowlands km (billed)</span><b>${km(b.reduce((a, x) => a + x.low, 0), 0)}</b></div>
       <div class="stat"><span>Highlands km (billed)</span><b>${km(b.reduce((a, x) => a + x.high, 0), 0)}</b></div>
+      <div class="stat"><span>Outside Lesotho km (billed)</span><b>${km(b.reduce((a, x) => a + x.out, 0), 0)}</b></div>
       <div class="stat"><span>Total billed</span><b>${money(tot)}</b></div>`;
     document.getElementById('tbl').innerHTML = rows.length ? `<table><tr><th>Start</th>${me.role === 'super_admin' ? '<th>Company</th>' : ''}<th>Vehicle</th><th>Driver</th><th>Status</th><th>Odometer</th><th>Split</th><th>Billed km</th><th>Total</th></tr>
       ${rows.map((r, i) => `<tr class="click" data-i="${i}"><td>${dt(r.start_time)}</td>${me.role === 'super_admin' ? `<td>${esc(companies[r.company_id] || '')}</td>` : ''}<td><b>${esc(r.plate)}</b> ${esc(r.vehicle_name)}</td><td>${esc(r.driver_name)}</td><td>${statusPill(r.status)}</td>
-      <td>${esc(Math.round(r.start_odo))} &rarr; ${r.end_odo != null ? esc(Math.round(r.end_odo)) : '-'}</td><td>${splitBar(b[i].low, b[i].high)}</td><td>${km(b[i].low + b[i].high)}</td><td><b>${money(b[i].total)}</b></td></tr>`).join('')}</table>` : '<p class="mut">No trips in this period.</p>';
+      <td>${esc(Math.round(r.start_odo))} &rarr; ${r.end_odo != null ? esc(Math.round(r.end_odo)) : '-'}</td><td>${splitBar(b[i].low, b[i].high, b[i].out)}</td><td>${km(b[i].low + b[i].high + b[i].out)}</td><td><b>${money(b[i].total)}</b></td></tr>`).join('')}</table>` : '<p class="mut">No trips in this period.</p>';
     document.querySelectorAll('#tbl tr[data-i]').forEach(r => r.onclick = () => tripDetail(rows[r.dataset.i]));
   }
   document.getElementById('go').onclick = load;
   document.getElementById('csv').onclick = () => {
-    const head = ['start_time','end_time','plate','vehicle','driver','purpose','client','status','start_odo','end_odo','gps_lowlands_km','gps_highlands_km','billed_lowlands_km','billed_highlands_km','rate_low','rate_high','standing','total'];
+    const head = ['start_time','end_time','plate','vehicle','driver','purpose','client','status','start_odo','end_odo','gps_lowlands_km','gps_highlands_km','gps_outside_lesotho_km','billed_lowlands_km','billed_highlands_km','billed_outside_lesotho_km','rate_low','rate_high','rate_outside_lesotho','standing','total'];
     const lines = rows.map(r => { const b = bill(r); return [r.start_time, r.end_time, r.plate, r.vehicle_name, r.driver_name, r.purpose, r.hirer, r.status, r.start_odo, r.end_odo,
-      (r.low_m / 1000).toFixed(2), (r.high_m / 1000).toFixed(2), b.low.toFixed(2), b.high.toFixed(2), r.rate_low, r.rate_high, b.standing.toFixed(2), b.total.toFixed(2)]
+      (r.low_m / 1000).toFixed(2), (r.high_m / 1000).toFixed(2), ((r.out_m || 0) / 1000).toFixed(2), b.low.toFixed(2), b.high.toFixed(2), b.out.toFixed(2), r.rate_low, r.rate_high, r.rate_out || 0, b.standing.toFixed(2), b.total.toFixed(2)]
       .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','); });
     const blob = new Blob([[head.join(','), ...lines].join('\n')], {type: 'text/csv'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'milog_trips.csv'; a.click();
@@ -293,6 +295,7 @@ async function tripDetail(t) {
     <div id="tmap" class="map" style="height:300px"></div>
     <table style="margin-top:12px"><tr><th>Lowlands</th><td>${km(b.low, 2)} &times; ${money(t.rate_low)}</td><td>${money(b.lowCost)}</td></tr>
     <tr><th>Highlands</th><td>${km(b.high, 2)} &times; ${money(t.rate_high)}</td><td>${money(b.highCost)}</td></tr>
+    ${b.out > 0 ? `<tr><th>Outside Lesotho</th><td>${km(b.out, 2)} &times; ${money(t.rate_out)}</td><td>${money(b.outCost)}</td></tr>` : ''}
     <tr><th>Standing</th><td>${t.standing_mode === 'per_day' ? b.days + ' day(s)' : 'per trip'}</td><td>${money(b.standing)}</td></tr>
     <tr><th>Total</th><td class="mut">Basis: ${b.basis}</td><td><b>${money(b.total)}</b></td></tr></table>
     <h2 style="margin-top:16px">Trip log</h2><div id="ev" class="mut">Loading...</div>`);
@@ -519,6 +522,137 @@ async function pageUsage(main) {
       A phone counts once per day, once per week and once per month, however often it is used. Users can switch counting off in the app's Settings.</p>`;
 }
 
+// ---------------------------------------------------------------- super admin: adverts (free version)
+const AREA_NAMES = {all: 'All of Lesotho', lowlands: 'Lowlands only', highlands: 'Highlands only', outside: 'Outside Lesotho only'};
+const ACTION_NAMES = {none: 'No button', call: 'Call', whatsapp: 'WhatsApp', web: 'Open website'};
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function adStatus(a) {
+  const t = todayIso();
+  if (!a.active) return ['paused', 'p-wait'];
+  if (a.starts_on > t) return ['scheduled', 'p-mut'];
+  if (a.ends_on && a.ends_on < t) return ['ended', 'p-bad'];
+  return ['live', 'p-ok'];
+}
+// Shrink a picture before upload: phones download it, often on slow data.
+function shrinkImage(file, maxW = 1200) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, maxW / img.width), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? resolve(b) : reject(new Error('Could not read the picture')), 'image/jpeg', 0.82);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => reject(new Error('This file is not a picture'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function pageAds(main) {
+  main.innerHTML = `<div class="row"><h1>Adverts</h1><span class="sp"></span><button class="primary" id="add">Add advert</button></div>
+    <p class="mut" style="margin-top:-8px">Shown only in the free version, only when the car is not moving. Phones download live adverts when they have internet and keep them for offline use. Results are anonymous totals.</p>
+    <div class="card" id="tbl">Loading...</div>`;
+  const [{data: ads, error}, {data: sum}] = await Promise.all([
+    sb.from('ads').select('*').order('created_at', {ascending: false}), sb.rpc('ad_summary')]);
+  if (error) { document.getElementById('tbl').innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  const stats = id => (sum || []).find(x => x.id === id) || {shows: 0, taps: 0, days: []};
+  const rate = (s, t) => s ? (t / s * 100).toFixed(1) + '%' : '-';
+  document.getElementById('tbl').innerHTML = (ads || []).length ? `<table><tr><th></th><th>Advert</th><th>Where</th><th>Dates</th><th>Status</th><th>Shown</th><th>Tapped</th><th>Tap rate</th><th></th></tr>
+    ${ads.map(a => { const st = stats(a.id), [s, cls] = adStatus(a); return `<tr>
+      <td>${a.image_url ? `<img src="${esc(a.image_url)}" alt="" style="width:84px;height:48px;object-fit:cover;border-radius:8px">` : ''}</td>
+      <td><b>${esc(a.title)}</b><br><span class="mut">${esc(a.advertiser)}${a.action !== 'none' ? ' &middot; ' + ACTION_NAMES[a.action] : ''}</span></td>
+      <td>${AREA_NAMES[a.area]}</td><td>${esc(a.starts_on)} &rarr; ${a.ends_on ? esc(a.ends_on) : 'no end'}</td>
+      <td>${pill(s, cls)}</td><td><b>${st.shows}</b></td><td>${st.taps}</td><td>${rate(st.shows, st.taps)}</td>
+      <td class="row"><button class="small" data-e="${a.id}">Edit</button><button class="small" data-r="${a.id}">Report</button>
+        <button class="small" data-p="${a.id}">${a.active ? 'Pause' : 'Resume'}</button></td></tr>`; }).join('')}</table>`
+    : '<p class="mut">No adverts yet. Press "Add advert".</p>';
+  document.getElementById('add').onclick = () => editAd(null, main);
+  document.querySelectorAll('#tbl [data-e]').forEach(b => b.onclick = () => editAd(ads.find(a => a.id === b.dataset.e), main));
+  document.querySelectorAll('#tbl [data-r]').forEach(b => b.onclick = () => adReport(ads.find(a => a.id === b.dataset.r), stats(b.dataset.r)));
+  document.querySelectorAll('#tbl [data-p]').forEach(b => b.onclick = async () => {
+    const a = ads.find(x => x.id === b.dataset.p);
+    const {error} = await sb.from('ads').update({active: !a.active}).eq('id', a.id);
+    if (error) alert(error.message); pageAds(main);
+  });
+}
+
+function editAd(a, main) {
+  const opt = (map, sel) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
+  const m = modal(`<h2>${a ? 'Edit advert' : 'Add advert'}</h2>
+    <label>Title (short)</label><input id="ti" maxlength="60" value="${esc(a?.title || '')}">
+    <label>Advertiser</label><input id="ad" maxlength="60" value="${esc(a?.advertiser || '')}">
+    <label>Text (optional, one or two lines)</label><input id="bo" maxlength="140" value="${esc(a?.body || '')}">
+    <label>Picture (wide pictures look best, e.g. 1200 x 600)</label><input id="im" type="file" accept="image/*">
+    <img id="pv" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-top:8px;${a?.image_url ? '' : 'display:none'}" src="${esc(a?.image_url || '')}">
+    <div class="grid" style="margin-top:4px">
+      <div><label>Button</label><select id="ac">${opt(ACTION_NAMES, a?.action || 'none')}</select></div>
+      <div><label id="avl">Phone number or website</label><input id="av" value="${esc(a?.action_value || '')}" placeholder="+266 5800 0000 or https://..."></div>
+      <div><label>Show where</label><select id="ar">${opt(AREA_NAMES, a?.area || 'all')}</select></div>
+      <div><label>Start date</label><input id="sd" type="date" value="${esc(a?.starts_on || todayIso())}"></div>
+      <div><label>End date (empty = no end)</label><input id="ed" type="date" value="${esc(a?.ends_on || '')}"></div>
+      <div><label>Status</label><select id="st"><option value="true" ${a?.active !== false ? 'selected' : ''}>Live</option><option value="false" ${a?.active === false ? 'selected' : ''}>Paused</option></select></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="sv">${a ? 'Save' : 'Add advert'}</button><button id="cx">Cancel</button><span class="sp"></span>${a ? '<button class="danger" id="dl">Delete</button>' : ''}</div>
+    <div class="err" id="er"></div>`);
+  const $ = id => m.querySelector(id), err = t => $('#er').textContent = t;
+  let blob = null;
+  $('#im').onchange = async () => {
+    const f = $('#im').files[0]; if (!f) return;
+    try { blob = await shrinkImage(f); $('#pv').src = URL.createObjectURL(blob); $('#pv').style.display = ''; err(''); } catch (e) { blob = null; err(e.message); }
+  };
+  $('#cx').onclick = () => m.remove();
+  $('#sv').onclick = async () => {
+    const title = $('#ti').value.trim(), action = $('#ac').value; let value = $('#av').value.trim();
+    if (!title) return err('Enter a title.');
+    if (!a && !blob) return err('Choose a picture.');
+    if (action === 'call' || action === 'whatsapp') { value = value.replace(/[^\d+]/g, ''); if (value.replace(/\D/g, '').length < 8) return err('Enter the phone number with country code, e.g. +266 5800 0000.'); }
+    if (action === 'web') { if (!/^https?:\/\//i.test(value)) value = 'https://' + value; if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(value)) return err('Enter a website address.'); }
+    if ($('#ed').value && $('#ed').value < $('#sd').value) return err('The end date is before the start date.');
+    $('#sv').disabled = true; err('');
+    try {
+      let image_url = a?.image_url || null;
+      if (blob) {
+        const path = `${crypto.randomUUID()}.jpg`;
+        const up = await sb.storage.from('ads').upload(path, blob, {contentType: 'image/jpeg', cacheControl: '31536000'});
+        if (up.error) throw up.error;
+        image_url = sb.storage.from('ads').getPublicUrl(path).data.publicUrl;
+      }
+      const row = {title, advertiser: $('#ad').value.trim(), body: $('#bo').value.trim(), image_url, action, action_value: action === 'none' ? '' : value,
+        area: $('#ar').value, starts_on: $('#sd').value || todayIso(), ends_on: $('#ed').value || null, active: $('#st').value === 'true'};
+      const res = a ? await sb.from('ads').update(row).eq('id', a.id) : await sb.from('ads').insert(row);
+      if (res.error) throw res.error;
+      if (a && blob && a.image_url) { const old = a.image_url.split('/ads/').pop(); if (old) await sb.storage.from('ads').remove([old]); }
+      m.remove(); pageAds(main);
+    } catch (e) { err(e.message || String(e)); $('#sv').disabled = false; }
+  };
+  if (a) $('#dl').onclick = async () => {
+    if (!confirm(`Delete the advert "${a.title}" and its results? This cannot be undone. To stop it for now, use Pause instead.`)) return;
+    const {error} = await sb.from('ads').delete().eq('id', a.id);
+    if (error) return err(error.message);
+    const old = (a.image_url || '').split('/ads/').pop(); if (old) await sb.storage.from('ads').remove([old]);
+    m.remove(); pageAds(main);
+  };
+}
+
+function adReport(a, st) {
+  const rate = st.shows ? (st.taps / st.shows * 100).toFixed(1) + '%' : '-';
+  const body = `<div class="row"><h2>Advert report</h2><span class="sp"></span><button class="small" id="pr">Print</button><button class="small" id="x">Close</button></div>
+    <div id="rep">
+    <p><b>${esc(a.title)}</b>${a.advertiser ? ' &middot; ' + esc(a.advertiser) : ''}<br><span class="mut">${AREA_NAMES[a.area]} &middot; ${esc(a.starts_on)} &rarr; ${a.ends_on ? esc(a.ends_on) : 'no end'} &middot; report made ${new Date().toLocaleDateString()}</span></p>
+    ${a.image_url ? `<img src="${esc(a.image_url)}" alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:12px">` : ''}
+    <div class="grid" style="margin-top:12px"><div class="stat"><span>Times shown</span><b>${st.shows}</b></div><div class="stat"><span>Times tapped</span><b>${st.taps}</b></div><div class="stat"><span>Tap rate</span><b>${rate}</b></div></div>
+    ${st.days.length ? `<table><tr><th>Day</th><th>Shown</th><th>Tapped</th></tr>${st.days.map(d => `<tr><td>${esc(d.day)}</td><td>${d.shows}</td><td>${d.taps}</td></tr>`).join('')}</table>` : '<p class="mut">No results yet. Phones send their counts when they have internet.</p>'}
+    <p class="mut" style="font-size:12px">Counted anonymously by the MiLog app (free version). Shown only when the vehicle is not moving.</p></div>`;
+  const m = modal(body);
+  m.querySelector('#x').onclick = () => m.remove();
+  m.querySelector('#pr').onclick = () => {
+    const w = window.open('', '_blank');
+    w.document.write(`<!DOCTYPE html><html><head><title>MiLog advert report</title><style>body{font-family:system-ui,sans-serif;padding:24px;color:#201A17}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px;border-bottom:1px solid #ddd}.grid{display:flex;gap:30px}.stat b{display:block;font-size:24px}.mut{color:#6B625C}</style></head><body><h2>MiLog advert report</h2>${m.querySelector('#rep').innerHTML}</body></html>`);
+    w.document.close(); w.focus(); w.print();
+  };
+}
+
 // ---------------------------------------------------------------- company: vehicles
 async function pageVehicles(main) {
   main.innerHTML = `<div class="row"><h1>Vehicles</h1><span class="sp"></span><button class="primary" id="add">Add vehicle</button></div><div class="card" id="tbl">Loading...</div>`;
@@ -564,6 +698,7 @@ async function pageSettings(main) {
     <div class="card"><h2>Rates (Maloti)</h2><div class="grid">
       <div><label>Lowlands per km</label><input id="rl" type="number" step="0.01" value="${c.rate_low}"></div>
       <div><label>Highlands per km</label><input id="rh" type="number" step="0.01" value="${c.rate_high}"></div>
+      <div><label>Outside Lesotho per km (South Africa and beyond)</label><input id="ro" type="number" step="0.01" value="${c.rate_out ?? 6}"></div>
       <div><label>Standing charge</label><input id="sc" type="number" step="0.01" value="${c.standing}"></div>
       <div><label>Standing charge is</label><select id="sm"><option value="per_trip">per trip</option><option value="per_day">per day</option></select></div>
       <div><label>When the driver enters the end odometer</label><select id="bo"><option value="true">bill odometer km (split by GPS)</option><option value="false">bill GPS km</option></select></div>
@@ -594,7 +729,7 @@ async function pageSettings(main) {
   def.onclick = () => { pts = DEFAULT_BOUNDARY.map(p => [...p]); draw(); };
   save.onclick = async () => {
     if (pts.length < 3) { msg.textContent = 'The boundary needs at least 3 points.'; return; }
-    const row = {rate_low: Number(rl.value), rate_high: Number(rh.value), standing: Number(sc.value), standing_mode: sm.value, bill_by_odo: bo.value === 'true',
+    const row = {rate_low: Number(rl.value), rate_high: Number(rh.value), rate_out: Number(document.getElementById('ro').value), standing: Number(sc.value), standing_mode: sm.value, bill_by_odo: bo.value === 'true',
       zone_mode: zm.value, altitude_threshold: Number(at.value), boundary: pts.map(p => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))])};
     const {error} = await sb.from('companies').update(row).eq('id', c.id);
     msg.textContent = error ? error.message : 'Saved. Phones get the new settings next time they are online.';
