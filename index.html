@@ -38,7 +38,7 @@ main{flex:1;padding:24px 28px;min-width:0}h1{font-size:22px;margin:0 0 18px}h2{f
 .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:var(--mut);font-size:12px}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--mut);font-weight:600}tr.click:hover{background:var(--hover);cursor:pointer}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
-.p-ok{background:var(--pOkBg);color:var(--pOk)}.p-wait{background:var(--pWaitBg);color:var(--pWait)}.p-bad{background:var(--pBadBg);color:var(--pBad)}.p-low{background:var(--pWaitBg);color:var(--pWait)}.p-high{background:var(--pHighBg);color:var(--pHigh)}.p-mut{background:var(--pMutBg);color:var(--pMut)}
+.p-ok{background:var(--pOkBg);color:var(--pOk)}.p-wait{background:var(--pWaitBg);color:var(--pWait)}.p-bad{background:var(--pBadBg);color:var(--pBad)}.p-low{background:var(--pWaitBg);color:var(--pWait)}.p-high{background:var(--pHighBg);color:var(--pHigh)}.p-out{background:rgba(14,165,233,.15);color:#0284C7}.p-mut{background:var(--pMutBg);color:var(--pMut)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}.mut{color:var(--mut)}
 #map,.map{height:520px;border-radius:16px;border:1px solid var(--line)}
 .login{max-width:400px;margin:8vh auto}.err{color:var(--bad);margin-top:10px;min-height:18px}
@@ -82,6 +82,7 @@ const money = v => 'M ' + Number(v || 0).toLocaleString('en-ZA', {minimumFractio
 const km = (v, d = 1) => Number(v || 0).toLocaleString('en-ZA', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' km';
 const dt = s => s ? new Date(s).toLocaleString('en-ZA', {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '-';
 const ago = s => { if (!s) return 'never'; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+const zonePill = z => z === 'outside' ? pill('outside Lesotho', 'p-out') : pill(z || '-', z === 'highlands' ? 'p-high' : 'p-low');
 const zoneColor = z => z === 'highlands' ? '#8B5CF6' : z === 'lowlands' ? '#F59E0B' : z === 'outside' ? '#0EA5E9' : '#64748B';
 const pill = (t, cls) => `<span class="pill ${cls}">${esc(t)}</span>`;
 const statusPill = s => pill(s, {approved:'p-ok', active:'p-ok', completed:'p-mut', pending:'p-wait', paused:'p-wait', rejected:'p-bad', disabled:'p-bad', suspended:'p-bad'}[s] || 'p-mut');
@@ -213,12 +214,13 @@ async function pageLive(main) {
       `<div class="stat"><span>Active trips</span><b>${list.length}</b></div>
        <div class="stat"><span>In highlands</span><b style="color:var(--high)">${list.filter(t => t.current_zone === 'highlands').length}</b></div>
        <div class="stat"><span>In lowlands</span><b style="color:var(--warn)">${list.filter(t => t.current_zone === 'lowlands').length}</b></div>
+       <div class="stat"><span>Outside Lesotho</span><b style="color:#0EA5E9">${list.filter(t => t.current_zone === 'outside').length}</b></div>
        <div class="stat"><span>No signal &gt;10 min</span><b style="color:var(--mut)">${list.filter(stale).length}</b></div>`;
     for (const id in markers) if (!trips[id]) { map.removeLayer(markers[id]); delete markers[id]; }
     const pts = [];
     list.forEach(t => {
       if (t.last_lat == null) return; const ll = [t.last_lat, t.last_lng]; pts.push(ll);
-      const pop = `<b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}<br>${esc(t.driver_name)}<br>${pill(t.current_zone || 'unknown', t.current_zone === 'highlands' ? 'p-high' : 'p-low')} ${statusPill(t.status)}<br>
+      const pop = `<b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}<br>${esc(t.driver_name)}<br>${t.current_zone ? zonePill(t.current_zone) : pill('unknown', 'p-low')} ${statusPill(t.status)}<br>
         ${km((t.low_m + t.high_m + (t.out_m || 0)) / 1000, 1)} driven &middot; ${money(bill(t).total)}<br><span class="mut">Updated ${ago(t.last_fix_at)}</span><br><a href="#" data-trail="${t.id}">Show route</a>`;
       if (!markers[t.id]) { markers[t.id] = L.marker(ll, {icon: icon(t)}).addTo(map).bindPopup(pop).bindTooltip(esc(t.plate), {permanent: true, direction: 'right', offset: [14, 0], className: 'lbl'}); }
       else { markers[t.id].setLatLng(ll).setIcon(icon(t)).setPopupContent(pop); }
@@ -226,7 +228,7 @@ async function pageLive(main) {
     if (!fitted && pts.length) { map.fitBounds(pts, {padding: [60, 60], maxZoom: 12}); fitted = true; }
     document.getElementById('list').innerHTML = list.length ? `<table><tr><th>Vehicle</th><th>Driver</th><th>Zone</th><th>Distance</th><th>Split</th><th>Cost so far</th><th>Last signal</th></tr>
       ${list.map(t => `<tr class="click" data-id="${t.id}"><td><b>${esc(t.plate)}</b> ${esc(t.vehicle_name)}</td><td>${esc(t.driver_name)}</td>
-      <td>${t.status === 'paused' ? statusPill('paused') : pill(t.current_zone || '-', t.current_zone === 'highlands' ? 'p-high' : 'p-low')}</td>
+      <td>${t.status === 'paused' ? statusPill('paused') : zonePill(t.current_zone)}</td>
       <td>${km((t.low_m + t.high_m + (t.out_m || 0)) / 1000)}</td><td>${splitBar(t.low_m, t.high_m, t.out_m || 0)}</td><td>${money(bill(t).total)}</td><td>${ago(t.last_fix_at)}</td></tr>`).join('')}</table>`
       : 'No vehicles on a trip right now.';
     document.querySelectorAll('#list tr[data-id]').forEach(r => r.onclick = () => { const m = markers[r.dataset.id]; if (m) { map.setView(m.getLatLng(), 13); m.openPopup(); } });
